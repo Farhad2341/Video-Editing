@@ -83,7 +83,7 @@ const $=id=>document.getElementById(id), stage=$('stage'),ctx=stage.getContext('
 const audio=$('audio'),audioInput=$('audioInput'),imageInput=$('imageInput');
 let audioURL='',images=[],cuts=[],duration=30,currentTime=0,isPlaying=false,rafId=0,lastFrame=0;
 const SCALE=70;
-const PRESETS=["Right Slide","Left Slide","Top Slide","Bottom Slide","Rotation Zoom","Cinematic Side Push","Diagonal Glide","Vertical Crane","Arc Entrance","Precision Slide"];
+const PRESETS=["Right Slide","Left Slide","Top Slide","Bottom Slide","Rotation Zoom","Diagonal Glide","Precision Slide"];
 let dropPreview=null, editItem=null, drag=null;
 let mode="image", speed=2, maxScale=0.80, cornerRadius=5, borderWidth=1;
 const preview=stage.parentElement, ghost=$('cropGhost');
@@ -263,30 +263,24 @@ function paint(){
    if(fy+bgH<bh)bc.drawImage(bg,0,Math.max(0,Math.floor(fy+bgH)-1),bw,1,0,Math.floor(fy+bgH),bw,bh-Math.floor(fy+bgH));
    ctx.filter=`blur(${blurPx}px)`;
    ctx.drawImage(bg,-pad,-pad);ctx.restore();
-    // Off-canvas entrances with continuous zoom and a smooth deceleration.
+    // Continuous exponential travel: no hard stop at the entrance boundary.
     let dx=0,dy=0,opacity=1;
     const entryDuration=Math.min(.85,layerDuration*.45);
-    const t=Math.min(1,elapsed/Math.max(.001,entryDuration));
-    const q=1-t, remain=q*q*q;
+    const tau=Math.max(.001,entryDuration/4);
+    const remain=Math.exp(-elapsed/tau);
     const travelX=(stage.width+frame.w*maxScale)/2+4;
     const travelY=(stage.height+frame.h*maxScale)/2+4;
-    if(preset<4){
-     dx=(preset===0?travelX:preset===1?-travelX:0)*remain;
-     dy=(preset===2?-travelY:preset===3?travelY:0)*remain;
-    }else if(preset===5){ // Cinematic side push: subtle scale acceleration
-     dx=travelX*remain; z*=1-.08*remain;
-    }else if(preset===6){ // Diagonal glide from upper left
-     dx=-travelX*remain; dy=-travelY*.38*remain;
-    }else if(preset===7){ // Vertical crane from below with gentle push
-     dy=travelY*remain; z*=1-.06*remain;
-    }else if(preset===8){ // Curved entrance with restrained rotation
-     dx=-(travelX+frame.h*maxScale*.04)*remain;
-     dy=stage.height*.22*remain*(1-2*t);
-     rotation=-4*Math.PI/180*remain;
-    }else if(preset===9){ // Precision slide from upper right
-     dx=travelX*remain; dy=-travelY*.22*remain;
-     z*=1-.04*remain;
-    }
+    // A restrained residual drift continues throughout the clip.
+    const driftX=stage.width*.018*progress;
+    const driftY=stage.height*.018*progress;
+    const moveX=travelX*remain-driftX;
+    const moveY=travelY*remain-driftY;
+    if(preset===0)dx=moveX;
+    else if(preset===1)dx=-moveX;
+    else if(preset===2)dy=-moveY;
+    else if(preset===3)dy=moveY;
+    else if(preset===5){dx=-moveX;dy=-moveY*.38;}
+    else if(preset===6){dx=moveX;dy=-moveY*.22;}
    const w=frame.w*z,h=frame.h*z;
    const x=(stage.width-w)/2+dx,y=(stage.height-h)/2+dy;
    const r=Math.min(w,h)*cornerRadius/100;
@@ -349,7 +343,7 @@ function render(){
  images.forEach((im,i)=>{
   const start=points[i]??total,end=points[i+1]??total;
   if(start>=total)return;
-  const clip=document.createElement('div');clip.className=mode==='edit'?'clip animated-clip':'clip';clip.style.left=(start*scale)+'px';clip.style.width=Math.max(24,(end-start)*scale-3)+'px';clip.textContent=(mode==='edit'?PRESETS[i%PRESETS.length]+' | ':'')+im.name;$('imageTrack').append(clip);
+  const clip=document.createElement('div');clip.className=mode==='edit'?'clip animated-clip':'clip';clip.style.left=(start*scale)+'px';clip.style.width=Math.max(24,(end-start)*scale-3)+'px';clip.textContent=PRESETS[i%PRESETS.length];$('imageTrack').append(clip);
  });
  if(audioURL){const clip=document.createElement('div');clip.className='clip audio-clip';clip.style.left='0px';clip.style.width=(duration*scale)+'px';clip.textContent='Audio: '+$('audioName').textContent;$('audioTrack').append(clip)}
  cuts.forEach(t=>{for(const track of [$('imageTrack'),$('audioTrack')]){const m=document.createElement('div');m.className='marker';m.style.left=(t*scale)+'px';track.append(m)}});
