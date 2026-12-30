@@ -220,16 +220,16 @@ function paint(){
    const end=sortedCuts[imageIndex]??duration;
    const elapsed=dropPreview?0:Math.max(0,Math.min(end-start,currentTime-start));
    const progress=end>start?Math.max(0,Math.min(1,elapsed/(end-start))):1;
-   // Slide in first, then zoom for the remaining layer duration.
+   // Slide and zoom concurrently for a continuous transition.
    const layerDuration=Math.max(0,end-start);
    const slideDuration=Math.min(0.6,layerDuration*0.25);
    const slideProgress=slideDuration>0?Math.min(1,elapsed/slideDuration):1;
    const slideEase=1-Math.pow(1-slideProgress,3);
    const zoomDuration=layerDuration-slideDuration;
-   const zoomProgress=zoomDuration>0?Math.max(0,Math.min(1,(elapsed-slideDuration)/zoomDuration)):1;
+   const zoomProgress=progress;
    const startScale=Math.max(0.05,maxScale-(speed/100)*zoomDuration);
    const fifth=imageIndex===4;
-    const introDuration=Math.min(0.5,layerDuration*0.5);
+    const introDuration=Math.min(0.3,layerDuration*0.5);
     const introProgress=introDuration>0?Math.min(1,elapsed/introDuration):1;
     const introStart=Math.max(.01,startScale-.10);
     const introEnd=Math.min(maxScale,startScale+.10);
@@ -263,7 +263,7 @@ function paint(){
    const w=frame.w*z,h=frame.h*z;
    // Cycle entry directions: right, left, top, bottom.
    const direction=imageIndex%4;
-   const travelX=(stage.width+w)/2+1,travelY=(stage.height+h)/2+1;
+   const travelX=(stage.width+frame.w*startScale)/2+1,travelY=(stage.height+frame.h*startScale)/2+1;
    const x=(stage.width-w)/2+(direction===0?travelX:direction===1?-travelX:0)*(fifth?0:1-slideEase);
    const y=(stage.height-h)/2+(direction===2?-travelY:direction===3?travelY:0)*(fifth?0:1-slideEase);
    const r=Math.min(w,h)*cornerRadius/100;
