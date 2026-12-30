@@ -96,7 +96,7 @@ async function findFocus(img){
    const i=(y*96+x)*4;if(d[i+3]<128)continue;
    const edge=Math.abs(lum(i+4)-lum(i-4))+Math.abs(lum(i+384)-lum(i-384));
    const sat=Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2]);
-   const weight=(edge+sat*.15)*Math.exp(-((x-48)**2+(y-48)**2)/2200);
+   const weight=(edge+sat*.15)**2;
    sx+=x*weight;sy+=y*weight;total+=weight;
   }
   if(total)return {x:sx/total/95,y:sy/total/95};
@@ -111,11 +111,13 @@ function paint(){
  const item=dropPreview || images[imageIndex];
  if(item&&item.img.complete&&item.img.naturalWidth){
   const iw=item.img.naturalWidth,ih=item.img.naturalHeight;
-  const scale=Math.max(stage.width/iw,stage.height/ih);
-  const sw=stage.width/scale,sh=stage.height/scale;
   const focus=item.focus||{x:.5,y:.5};
-  const sx=Math.max(0,Math.min(iw-sw,focus.x*iw-sw/2));
-  const sy=Math.max(0,Math.min(ih-sh,focus.y*ih-sh/2));
+  // Keep the detected focal point at the exact canvas center.
+  const fx=Math.max(.01,Math.min(.99,focus.x))*iw;
+  const fy=Math.max(.01,Math.min(.99,focus.y))*ih;
+  const scale=Math.max(stage.width/(2*Math.min(fx,iw-fx)),stage.height/(2*Math.min(fy,ih-fy)));
+  const sw=stage.width/scale,sh=stage.height/scale;
+  const sx=fx-sw/2,sy=fy-sh/2;
   ctx.drawImage(item.img,sx,sy,sw,sh,0,0,stage.width,stage.height);
  }
 }
