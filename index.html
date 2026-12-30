@@ -41,7 +41,7 @@ audio{display:none}
 .track-area,.track-area *,.timeline-head,.drop{-webkit-user-select:none;user-select:none;}
 .mode-switch{position:absolute;top:10px;left:10px;z-index:5;display:flex;gap:5px;background:#101712;padding:5px;border-radius:8px}.mode-switch button[aria-pressed="false"]{background:#304638;color:#edf5ee}.speed-control{display:flex;align-items:center;gap:7px;white-space:nowrap}.speed-control input{width:100px}.timeline-head{flex-wrap:wrap}.animated-clip{background:#b5a0ef;border-color:#d8caff}
 .track-area{overscroll-behavior:contain;scrollbar-color:#52765d #0c130e;scrollbar-width:thin;}
- .overlay-tools{flex:0 0 190px;min-width:0;margin-left:12px;padding:12px;background:#17231c;border:1px solid #304638;border-radius:12px;display:flex;flex-direction:column;gap:12px}.overlay-tools .drop{flex:0 1 auto;min-height:100px}.overlay-tools label{display:flex;flex-direction:column;gap:8px}.overlay-tools input[type=range]{width:100%}.overlay-tools output{color:#a7efb8}.overlay-tools[hidden]{display:none}@media(max-width:700px){.overlay-tools{flex:0 0 auto;margin:8px 0 0;flex-direction:row;align-items:center}.overlay-tools .drop{min-height:45px;flex:1}}
+ .overlay-tools{flex:0 0 132px;min-width:0;margin-left:8px;padding:8px;background:#17231c;border:1px solid #304638;border-radius:8px;display:flex;flex-direction:column;gap:8px;align-self:flex-start}.overlay-tools .drop{flex:none;min-height:48px;padding:6px;border-radius:6px}.overlay-tools .drop strong{font-size:12px}.overlay-tools .drop small{font-size:10px;margin-top:4px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.overlay-tools label{display:flex;flex-direction:column;gap:3px;font-size:11px}.overlay-tools input[type=range]{width:100%;margin:0}.overlay-tools output{color:#a7efb8}@media(max-width:700px){.overlay-tools{flex:0 0 auto;margin:4px 0;flex-direction:row;align-items:center;align-self:stretch}.overlay-tools .drop{flex:1}}
 </style>
 </head>
 <body>
@@ -55,11 +55,10 @@ audio{display:none}
   </aside>
   <div class="v-resizer" id="colResizer" title="ডানে-বামে টেনে সাইজ পরিবর্তন করুন"></div>
   <section class="preview"><div class="mode-switch"><button id="imageMode" aria-pressed="true">Image Mode</button><button id="editMode" aria-pressed="false">Edit Mode</button></div><img id="cropGhost" alt="" draggable="false"><button id="cropDone">✓ Done</button><canvas id="stage" width="1080" height="1350"></canvas></section>
-  <aside class="overlay-tools" id="overlayTools" hidden>
+  <aside class="overlay-tools" id="overlayTools">
    <input id="overlayInput" type="file" accept="image/*" hidden>
    <div class="drop" id="overlayDrop"><strong>Overlay Image</strong><small id="overlayName">Upload image</small></div>
-   <label>Overlay Opacity <output id="overlayValue">100%</output><input id="overlayOpacity" type="range" min="0" max="100" step="1" value="100"></label>
-   <button id="removeOverlay" class="secondary">Remove Image</button>
+   <label>Overlay Opacity <output id="overlayValue">10%</output><input id="overlayOpacity" type="range" min="0" max="100" step="1" value="10"></label>
   </aside>
  </div>
  <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
@@ -93,7 +92,7 @@ const SCALE=70;
 const PRESETS=["Right Slide","Left Slide","Top Slide","Bottom Slide","Rotation Zoom","Diagonal Glide","Precision Slide"];
 let dropPreview=null, editItem=null, drag=null;
 let entrySeconds=0.50;
-let overlayImage=null, overlayURL="", overlayOpacity=1, overlayVersion=0;
+let overlayImage=null, overlayURL="", overlayOpacity=.10, overlayVersion=0;
 let mode="image", speed=6, maxScale=0.87, cornerRadius=5, borderWidth=4;
 const preview=stage.parentElement, ghost=$('cropGhost');
 function activeItem(){return dropPreview || images[cuts.filter(x=>x>0&&currentTime>=x).length];}
@@ -187,7 +186,6 @@ async function findFocus(img){
 }
 function setMode(next){
  endCrop();mode=next;dropPreview=null;
- $('overlayTools').hidden=mode!=='edit';
  $('imageMode').setAttribute('aria-pressed',String(mode==='image'));
  $('editMode').setAttribute('aria-pressed',String(mode==='edit'));
  render();
@@ -411,14 +409,37 @@ audio.addEventListener('pause',()=>{if(isPlaying&&audioURL)stopPlayback()});
 $('playToggle').addEventListener('click',togglePlayback);
 document.addEventListener('keydown',e=>{if(e.code!=='Space'||e.repeat)return;const tag=(e.target?.tagName||'').toLowerCase();if(['input','textarea','select'].includes(tag)||cutDialog.open)return;e.preventDefault();togglePlayback()});
 
-bindDrop($('overlayDrop'),$('overlayInput'),files=>{
- const file=files.find(f=>f.type.startsWith('image/'));if(!file)return;
- const version=++overlayVersion,url=URL.createObjectURL(file),img=new Image();
- img.onload=()=>{if(version!==overlayVersion){URL.revokeObjectURL(url);return;}if(overlayURL)URL.revokeObjectURL(overlayURL);overlayURL=url;overlayImage=img;$('overlayName').textContent=file.name;paint();};
- img.onerror=()=>{URL.revokeObjectURL(url);if(version===overlayVersion)alert('Unable to load overlay image.');};img.src=url;
+// Persistent overlay settings: IndexedDB stores the original image blob.
+const overlayDB=new Promise((resolve,reject)=>{
+ try{const req=indexedDB.open('TimelineOverlaySettings',1);
+ req.onupgradeneeded=()=>req.result.createObjectStore('settings');
+ req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+ }catch(e){reject(e);}
 });
-$('overlayOpacity').oninput=()=>{overlayOpacity=Number($('overlayOpacity').value)/100;$('overlayValue').textContent=$('overlayOpacity').value+'%';paint();};
-$('removeOverlay').onclick=()=>{overlayVersion++;if(overlayURL)URL.revokeObjectURL(overlayURL);overlayURL='';overlayImage=null;$('overlayName').textContent='Upload image';paint();};
+overlayDB.catch(()=>{});
+async function overlayStore(key,value){
+ const db=await overlayDB;
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('settings',value===undefined?'readonly':'readwrite');
+  const store=tx.objectStore('settings');
+  const req=value===undefined?store.get(key):store.put(value,key);
+  tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+ });
+}
+function overlaySaveError(){ $('overlayName').title='Browser storage unavailable; changes may not survive reopening.'; }
+function showOverlay(file,save){
+ const version=++overlayVersion,url=URL.createObjectURL(file),img=new Image();
+ img.onload=()=>{if(version!==overlayVersion){URL.revokeObjectURL(url);return;}if(overlayURL)URL.revokeObjectURL(overlayURL);overlayURL=url;overlayImage=img;$('overlayName').textContent=file.name||'Saved image';paint();if(save)overlayStore('image',file).catch(overlaySaveError);};
+ img.onerror=()=>{URL.revokeObjectURL(url);if(version===overlayVersion)alert('Unable to load overlay image.');};img.src=url;
+}
+let opacityTouched=false;
+function setOverlayOpacity(value){overlayOpacity=value/100;$('overlayOpacity').value=String(value);$('overlayValue').textContent=value+'%';paint();}
+bindDrop($('overlayDrop'),$('overlayInput'),files=>{const file=files.find(f=>f.type.startsWith('image/'));if(file)showOverlay(file,true);});
+$('overlayOpacity').oninput=()=>{opacityTouched=true;const value=Number($('overlayOpacity').value);setOverlayOpacity(value);overlayStore('opacity',value).catch(overlaySaveError);};
+Promise.all([overlayStore('image'),overlayStore('opacity')]).then(([file,value])=>{
+ if(file&&overlayVersion===0)showOverlay(file,false);
+ if(!opacityTouched&&typeof value==='number'&&Number.isFinite(value))setOverlayOpacity(Math.max(0,Math.min(100,value)));
+}).catch(overlaySaveError);
 bindDrop($('audioDrop'),audioInput,setAudio);
 bindDrop($('imageDrop'),imageInput,addImages);
 const cutDialog=$('cutDialog');
