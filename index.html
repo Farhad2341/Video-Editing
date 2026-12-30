@@ -222,6 +222,14 @@ function paint(){
    ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);
    ctx.arcTo(x,y,x+w,y,r);ctx.closePath();ctx.clip();
    ctx.drawImage(frame,x,y,w,h);ctx.restore();
+   // Draw a constant 1px white stroke inside the rounded image edge.
+   const inset=0.5,bx=x+inset,by=y+inset,bw=w-1,bh=h-1;
+   const br=Math.max(0,Math.min(r-inset,bw/2,bh/2));
+   ctx.save();ctx.beginPath();
+   ctx.moveTo(bx+br,by);ctx.arcTo(bx+bw,by,bx+bw,by+bh,br);
+   ctx.arcTo(bx+bw,by+bh,bx,by+bh,br);ctx.arcTo(bx,by+bh,bx,by,br);
+   ctx.arcTo(bx,by,bx+bw,by,br);ctx.closePath();
+   ctx.strokeStyle='#ffffff';ctx.lineWidth=1;ctx.stroke();ctx.restore();
   }else ctx.drawImage(item.img,g.x,g.y,item.img.naturalWidth*g.scale,item.img.naturalHeight*g.scale);
   if(editItem===item)updateGhost(item,g);
  }
