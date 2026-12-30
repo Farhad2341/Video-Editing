@@ -338,7 +338,9 @@ function geometry(item){
  const scale=Math.max(stage.height/ih,stage.width/iw);
  const x=Math.min(0,Math.max(stage.width-iw*scale,stage.width/2-fx*scale));
  const y=Math.min(0,Math.max(stage.height-ih*scale,stage.height/2-fy*scale));
- return item.manual||{scale,x,y};
+ const m=item.manual||{scale,x,y};
+ const minX=stage.width-iw*m.scale,minY=stage.height-ih*m.scale;
+ return {scale:Math.max(scale,m.scale),x:Math.max(minX,Math.min(0,m.x)),y:Math.max(minY,Math.min(0,m.y))};
 }
 function endCrop(){stopZoom();editItem=null;drag=null;preview.classList.remove('editing');ghost.removeAttribute('src');}
 function updateGhost(item,g){
@@ -359,7 +361,8 @@ function animateZoom(){
  const diff=zoomTarget-g.scale;
  const done=Math.abs(diff)<g.scale*.0001;
  const scale=done?zoomTarget:g.scale+diff*.18;
- editItem.manual={scale,x:g.x+(g.scale-scale)*iw/2,y:g.y+(g.scale-scale)*ih/2};
+ const nx=g.x+(g.scale-scale)*iw/2,ny=g.y+(g.scale-scale)*ih/2;
+  editItem.manual={scale,x:Math.max(stage.width-iw*scale,Math.min(0,nx)),y:Math.max(stage.height-ih*scale,Math.min(0,ny))};
  paint();
  if(done){zoomTarget=null;saveProject();}else zoomFrame=requestAnimationFrame(animateZoom);
 }
@@ -369,13 +372,14 @@ preview.addEventListener('wheel',e=>{
  const g=geometry(editItem),base=stage.height/editItem.img.naturalHeight;
  const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?stage.clientHeight:1);
  const step=Math.max(-1,Math.min(1,delta/100));
- zoomTarget=Math.max(base*.1,Math.min(base*20,(zoomTarget??g.scale)*Math.exp(-step*.015)));
+ zoomTarget=Math.max(base,Math.min(base*20,(zoomTarget??g.scale)*Math.exp(-step*.015)));
  drag=null;
  if(!zoomFrame)zoomFrame=requestAnimationFrame(animateZoom);
 },{passive:false});
 for(const el of [stage,ghost]){
  el.addEventListener('pointerdown',e=>{if(!editItem||e.button!==0)return;stopZoom();const g=geometry(editItem);drag={id:e.pointerId,x:e.clientX,y:e.clientY,g:{...g}};el.setPointerCapture(e.pointerId);});
- el.addEventListener('pointermove',e=>{if(!drag||!editItem||drag.id!==e.pointerId)return;const g=drag.g;editItem.manual={scale:g.scale,x:g.x+(e.clientX-drag.x)*stage.width/stage.clientWidth,y:g.y};paint();});
+ el.addEventListener('pointermove',e=>{if(!drag||!editItem||drag.id!==e.pointerId)return;const g=drag.g;const dx=(e.clientX-drag.x)*stage.width/stage.clientWidth,dy=(e.clientY-drag.y)*stage.height/stage.clientHeight;
+  editItem.manual={scale:g.scale,x:Math.max(stage.width-editItem.img.naturalWidth*g.scale,Math.min(0,g.x+dx)),y:Math.max(stage.height-editItem.img.naturalHeight*g.scale,Math.min(0,g.y+dy))};paint();});
  for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,()=>{if(drag)saveProject();drag=null});
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&editItem){endCrop();paint()}});
@@ -479,10 +483,13 @@ frameCaptureButton.type='button';frameCaptureButton.id='frameCaptureButton';fram
 frameCaptureButton.setAttribute('aria-label','Capture video frame');
 frameCaptureButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 preview.append(frameCaptureButton);
-function showFrameCapture(v){clearTimeout(captureHideTimer);hoveredCaptureVideo=v;frameCaptureButton.style.display='grid';}
-function scheduleHideFrameCapture(v){captureHideTimer=setTimeout(()=>{if(hoveredCaptureVideo===v){hoveredCaptureVideo=null;frameCaptureButton.style.display='none';}},700);}
+function positionFrameCamera(){const r=stage.getBoundingClientRect(),p=preview.getBoundingClientRect();frameCaptureButton.style.left=(r.right-p.left-42)+'px';frameCaptureButton.style.top=(r.bottom-p.top-42)+'px';}
+positionFrameCamera();new ResizeObserver(positionFrameCamera).observe(stage);window.addEventListener('resize',positionFrameCamera);
+function showFrameCapture(v){clearTimeout(captureHideTimer);hoveredCaptureVideo=v;}
+function scheduleHideFrameCapture(v){captureHideTimer=setTimeout(()=>{if(hoveredCaptureVideo===v)hoveredCaptureVideo=null;},700);}
 frameCaptureButton.addEventListener('mouseenter',()=>clearTimeout(captureHideTimer));
 frameCaptureButton.addEventListener('mouseleave',()=>{if(hoveredCaptureVideo)scheduleHideFrameCapture(hoveredCaptureVideo);});
+frameCaptureButton.style.display='grid';
 function nextEmptySlotAfter(video){
  const bounds=videoBounds(),idx=bounds.indexOf(video.slot);
  if(idx<0)return null;
@@ -493,7 +500,7 @@ function nextEmptySlotAfter(video){
  return null;
 }
 async function captureVideoFrame(){
- const v=hoveredCaptureVideo;
+ const v=hoveredCaptureVideo||activeVideo||videoClips.find(x=>currentTime>=x.slot&&currentTime<x.slot+(x.end-x.start));
  if(!v||v.provider!=='local'){ $('videoStatus').textContent='শুধু ডাউনলোড করা Local Footage থেকে ফ্রেম নেওয়া যাবে।';return; }
  const slot=nextEmptySlotAfter(v);
  if(slot===null){$('videoStatus').textContent='এই ফুটেজের পর কোনো খালি Cut Point নেই। আগে নতুন Cut Point যোগ করুন।';return;}
@@ -1118,8 +1125,9 @@ body:not(.source-selecting) #videoLink{display:block!important;width:100%!import
 
 <style>
 /* Floating frame-capture camera: visible only while hovering a video clip in the timeline. */
-#frameCaptureButton{position:absolute;right:14px;top:14px;z-index:40;display:none;place-items:center;width:30px;height:30px;padding:6px;border:1px solid #647080;border-radius:5px;background:rgba(28,32,39,.92);color:#e5eaf0;box-shadow:0 3px 12px #0007;cursor:pointer;}
+#frameCaptureButton{position:absolute;left:0;top:0;z-index:40;display:grid;place-items:center;width:30px;height:30px;padding:6px;border:1px solid #647080;border-radius:5px;background:rgba(28,32,39,.92);color:#e5eaf0;box-shadow:0 3px 12px #0007;cursor:pointer;}
 #frameCaptureButton:hover:not(:disabled){background:#3b4c61;border-color:#91a9c5}
+#frameCaptureButton{position:absolute!important;transform:none!important;}
 #frameCaptureButton:disabled{opacity:.45;cursor:wait}
 #frameCaptureButton svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 </style>
