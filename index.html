@@ -472,6 +472,54 @@ hit.onpointerup=hit.onpointercancel=hit.onlostpointercapture=()=>{videoDrag=null
 hit.addEventListener('wheel',e=>{if(mode!=='image'||!videoEditing)return;e.preventDefault();const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?mask.clientHeight:1);videoEditing.zoom=Math.max(.1,Math.min(20,(videoEditing.zoom||1)*Math.exp(-Math.max(-1,Math.min(1,delta/100))*.015)));paint();saveProject();},{passive:false});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&videoEditing)finishVideoEdit();});
 const localVideos=new Map();
+// Small camera action appears over the preview while hovering a video clip in the timeline.
+let hoveredCaptureVideo=null,captureHideTimer=0;
+const frameCaptureButton=document.createElement('button');
+frameCaptureButton.type='button';frameCaptureButton.id='frameCaptureButton';frameCaptureButton.title='বর্তমান ফ্রেমকে ইমেজ হিসেবে পরবর্তী খালি Cut Point-এ যোগ করুন';
+frameCaptureButton.setAttribute('aria-label','Capture video frame');
+frameCaptureButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+preview.append(frameCaptureButton);
+function showFrameCapture(v){clearTimeout(captureHideTimer);hoveredCaptureVideo=v;frameCaptureButton.style.display='grid';}
+function scheduleHideFrameCapture(v){captureHideTimer=setTimeout(()=>{if(hoveredCaptureVideo===v){hoveredCaptureVideo=null;frameCaptureButton.style.display='none';}},700);}
+frameCaptureButton.addEventListener('mouseenter',()=>clearTimeout(captureHideTimer));
+frameCaptureButton.addEventListener('mouseleave',()=>{if(hoveredCaptureVideo)scheduleHideFrameCapture(hoveredCaptureVideo);});
+function nextEmptySlotAfter(video){
+ const bounds=videoBounds(),idx=bounds.indexOf(video.slot);
+ if(idx<0)return null;
+ for(let i=idx+1;i<bounds.length-1;i++){
+  const slot=bounds[i];
+  if(!videoClips.some(v=>v.slot===slot)&&!images.some(im=>im.slot===slot))return slot;
+ }
+ return null;
+}
+async function captureVideoFrame(){
+ const v=hoveredCaptureVideo;
+ if(!v||v.provider!=='local'){ $('videoStatus').textContent='শুধু ডাউনলোড করা Local Footage থেকে ফ্রেম নেওয়া যাবে।';return; }
+ const slot=nextEmptySlotAfter(v);
+ if(slot===null){$('videoStatus').textContent='এই ফুটেজের পর কোনো খালি Cut Point নেই। আগে নতুন Cut Point যোগ করুন।';return;}
+ const el=getLocal(v);
+ const target=Math.max(0,Math.min(v.end-v.start-0.001,currentTime-v.slot));
+ if(!Number.isFinite(target)){return;}
+ stopPlayback();
+ frameCaptureButton.disabled=true;
+ try{
+  if(el.readyState<2)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('ভিডিও ফ্রেম প্রস্তুত হয়নি।')),8000);el.addEventListener('loadeddata',()=>{clearTimeout(timer);resolve();},{once:true});el.addEventListener('error',()=>{clearTimeout(timer);reject(Error('ভিডিও ফ্রেম পড়া যায়নি।'));},{once:true});});
+  if(Math.abs(el.currentTime-target)>0.015||el.seeking){await new Promise((resolve,reject)=>{let done=false;const finish=(err)=>{if(done)return;done=true;clearTimeout(timer);el.removeEventListener('seeked',onSeek);el.removeEventListener('error',onError);err?reject(err):resolve();};const onSeek=()=>finish();const onError=()=>finish(Error('ভিডিও ফ্রেম seek করা যায়নি।'));const timer=setTimeout(()=>finish(Error('ফ্রেম লোড হতে সময় বেশি লাগছে।')),8000);el.addEventListener('seeked',onSeek,{once:true});el.addEventListener('error',onError,{once:true});el.currentTime=target;});}
+  if(el.readyState<2)throw Error('ফ্রেম ডেটা পাওয়া যায়নি।');
+  const canvas=document.createElement('canvas');canvas.width=el.videoWidth||1920;canvas.height=el.videoHeight||1080;
+  const c=canvas.getContext('2d');c.drawImage(el,0,0,canvas.width,canvas.height);
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.94));
+  if(!blob)throw Error('স্ক্রিনশট ইমেজ তৈরি করা যায়নি।');
+  const file=new File([blob],`frame-${formatClock(currentTime).replace(/[:.]/g,'-')}.jpg`,{type:'image/jpeg'});
+  addImages([file],false);
+  const item=images[images.length-1];
+  if(item){item.slot=slot;}
+  render();saveProject();
+  $('videoStatus').textContent=`ফ্রেমটি ${slot.toFixed(3)}s Cut Point-এ যোগ হয়েছে।`;
+ }catch(err){$('videoStatus').textContent=err.message||'ফ্রেম ক্যাপচার করা যায়নি।';}
+ finally{frameCaptureButton.disabled=false;}
+}
+frameCaptureButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();captureVideoFrame();});
 function getLocal(v){if(localVideos.has(v.url))return localVideos.get(v.url);const el=document.createElement('video');el.muted=true;el.playsInline=true;el.preload='auto';el.crossOrigin='anonymous';el.src=v.url;el.addEventListener('loadeddata',paint);el.addEventListener('seeked',paint);el.addEventListener('error',()=>{$('videoStatus').textContent='Footage unavailable';});localVideos.set(v.url,el);return el;}
 function hideVideo(){if(videoEditing)finishVideoEdit();activeVideo=null;vf.style.display='none';mask.style.visibility='hidden';clearVideoGhost();for(const el of localVideos.values())el.pause();}
 function updateVideo(){
@@ -734,7 +782,7 @@ function render(){
   if(start>=total)return;
   const clip=document.createElement('div');clip.className=mode==='edit'?'clip animated-clip':'clip';clip.style.left=(start*scale)+'px';clip.style.width=Math.max(24,(end-start)*scale-3)+'px';clip.textContent=PRESETS[points.indexOf(start)%PRESETS.length];bindLayer(clip,im,'image');$('imageTrack').append(clip);
  });
- videoClips.forEach(v=>{const clip=document.createElement('div');clip.className='clip video-clip';clip.style.left=v.slot*scale+'px';clip.style.width=Math.max(1,(Math.min(v.end-v.start,(points.find(t=>t>v.slot)??total)-v.slot))*scale-3)+'px';clip.textContent=(v.provider==='local'?'Footage':v.provider==='youtube'?'YouTube':'Facebook')+' | '+v.start+'–'+v.end+'s';clip.title=clip.textContent;bindLayer(clip,v,'video');$('imageTrack').append(clip);});
+ videoClips.forEach(v=>{const clip=document.createElement('div');clip.className='clip video-clip';clip.style.left=v.slot*scale+'px';clip.style.width=Math.max(1,(Math.min(v.end-v.start,(points.find(t=>t>v.slot)??total)-v.slot))*scale-3)+'px';clip.textContent=(v.provider==='local'?'Footage':v.provider==='youtube'?'YouTube':'Facebook')+' | '+v.start+'–'+v.end+'s';clip.title=clip.textContent;bindLayer(clip,v,'video');clip.addEventListener('mouseenter',()=>showFrameCapture(v));clip.addEventListener('mouseleave',()=>scheduleHideFrameCapture(v));$('imageTrack').append(clip);});
  if(audioURL){const clip=document.createElement('div');clip.className='clip audio-clip';clip.style.left='0px';clip.style.width=(duration*scale)+'px';clip.textContent='Audio: '+$('audioName').textContent;$('audioTrack').append(clip)}
  cuts.forEach(t=>{for(const track of [$('imageTrack'),$('audioTrack')]){const m=document.createElement('div');m.className='marker';m.style.left=(t*scale)+'px';track.append(m)}});
  setPlayhead(currentTime);
@@ -1067,6 +1115,15 @@ body:not(.source-selecting) #videoPanel>.video-import{display:block!important}
 body:not(.source-selecting) #videoLink{display:block!important;width:100%!important}
 
 </style>
+
+<style>
+/* Floating frame-capture camera: visible only while hovering a video clip in the timeline. */
+#frameCaptureButton{position:absolute;right:14px;top:14px;z-index:40;display:none;place-items:center;width:30px;height:30px;padding:6px;border:1px solid #647080;border-radius:5px;background:rgba(28,32,39,.92);color:#e5eaf0;box-shadow:0 3px 12px #0007;cursor:pointer;}
+#frameCaptureButton:hover:not(:disabled){background:#3b4c61;border-color:#91a9c5}
+#frameCaptureButton:disabled{opacity:.45;cursor:wait}
+#frameCaptureButton svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+</style>
+
 </body>
 </html>
 <style>
