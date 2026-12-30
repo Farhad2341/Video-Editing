@@ -263,24 +263,19 @@ function paint(){
    if(fy+bgH<bh)bc.drawImage(bg,0,Math.max(0,Math.floor(fy+bgH)-1),bw,1,0,Math.floor(fy+bgH),bw,bh-Math.floor(fy+bgH));
    ctx.filter=`blur(${blurPx}px)`;
    ctx.drawImage(bg,-pad,-pad);ctx.restore();
-    // Continuous exponential travel: no hard stop at the entrance boundary.
+    // Fast original slide, centered immediately after entry; no residual drift.
     let dx=0,dy=0,opacity=1;
-    const entryDuration=Math.min(.85,layerDuration*.45);
-    const tau=Math.max(.001,entryDuration/4);
-    const remain=Math.exp(-elapsed/tau);
-    const travelX=(stage.width+frame.w*maxScale)/2+4;
-    const travelY=(stage.height+frame.h*maxScale)/2+4;
-    // A restrained residual drift continues throughout the clip.
-    const driftX=stage.width*.018*progress;
-    const driftY=stage.height*.018*progress;
-    const moveX=travelX*remain-driftX;
-    const moveY=travelY*remain-driftY;
-    if(preset===0)dx=moveX;
-    else if(preset===1)dx=-moveX;
-    else if(preset===2)dy=-moveY;
-    else if(preset===3)dy=moveY;
-    else if(preset===5){dx=-moveX;dy=-moveY*.38;}
-    else if(preset===6){dx=moveX;dy=-moveY*.22;}
+    const entryDuration=Math.min(.30,layerDuration*.25);
+    const t=Math.min(1,elapsed/Math.max(.001,entryDuration));
+    const remain=1-t; // constant-speed entry, no slow tail
+    const travelX=(stage.width+frame.w*startScale)/2+4;
+    const travelY=(stage.height+frame.h*startScale)/2+4;
+    if(preset===0)dx=travelX*remain;
+    else if(preset===1)dx=-travelX*remain;
+    else if(preset===2)dy=-travelY*remain;
+    else if(preset===3)dy=travelY*remain;
+    else if(preset===5){dx=-travelX*remain;dy=-travelY*.38*remain;}
+    else if(preset===6){dx=travelX*remain;dy=-travelY*.22*remain;z*=1-.04*remain;}
    const w=frame.w*z,h=frame.h*z;
    const x=(stage.width-w)/2+dx,y=(stage.height-h)/2+dy;
    const r=Math.min(w,h)*cornerRadius/100;
