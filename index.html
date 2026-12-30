@@ -476,19 +476,24 @@ hit.onpointerup=hit.onpointercancel=hit.onlostpointercapture=()=>{videoDrag=null
 hit.addEventListener('wheel',e=>{if(mode!=='image'||!videoEditing)return;e.preventDefault();const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?mask.clientHeight:1);videoEditing.zoom=Math.max(.1,Math.min(20,(videoEditing.zoom||1)*Math.exp(-Math.max(-1,Math.min(1,delta/100))*.015)));paint();saveProject();},{passive:false});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&videoEditing)finishVideoEdit();});
 const localVideos=new Map();
-// Small camera action appears over the preview while hovering a video clip in the timeline.
-let hoveredCaptureVideo=null,captureHideTimer=0;
+// Persistent camera action sits OUTSIDE the canvas, at the preview panel's bottom-right.
+let hoveredCaptureVideo=null;
 const frameCaptureButton=document.createElement('button');
-frameCaptureButton.type='button';frameCaptureButton.id='frameCaptureButton';frameCaptureButton.title='বর্তমান ফ্রেমকে ইমেজ হিসেবে পরবর্তী খালি Cut Point-এ যোগ করুন';
-frameCaptureButton.setAttribute('aria-label','Capture video frame');
-frameCaptureButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+frameCaptureButton.type='button';frameCaptureButton.id='frameCaptureButton';
+frameCaptureButton.title='ক্যানভাসে বর্তমানে দেখা ফ্রেমটি পরবর্তী খালি Cut Point-এ Image হিসেবে যোগ করুন';
+frameCaptureButton.setAttribute('aria-label','Capture currently displayed canvas frame');
+frameCaptureButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.2h3.1l1.6-2.4h7.6l1.6 2.4h3.1v10.3h-17z"/><circle cx="12" cy="13.2" r="3.6"/><path d="M6.2 10.2h.1"/></svg>';
 preview.append(frameCaptureButton);
-function positionFrameCamera(){const r=stage.getBoundingClientRect(),p=preview.getBoundingClientRect();frameCaptureButton.style.left=(r.right-p.left-42)+'px';frameCaptureButton.style.top=(r.bottom-p.top-42)+'px';}
-positionFrameCamera();new ResizeObserver(positionFrameCamera).observe(stage);window.addEventListener('resize',positionFrameCamera);
-function showFrameCapture(v){clearTimeout(captureHideTimer);hoveredCaptureVideo=v;}
-function scheduleHideFrameCapture(v){captureHideTimer=setTimeout(()=>{if(hoveredCaptureVideo===v)hoveredCaptureVideo=null;},700);}
-frameCaptureButton.addEventListener('mouseenter',()=>clearTimeout(captureHideTimer));
-frameCaptureButton.addEventListener('mouseleave',()=>{if(hoveredCaptureVideo)scheduleHideFrameCapture(hoveredCaptureVideo);});
+function positionFrameCamera(){
+ const pr=preview.getBoundingClientRect(),sr=stage.getBoundingClientRect();
+ // Place it outside the canvas edge, but inside the preview panel.
+ const left=Math.min(preview.clientWidth-38,Math.max(4,sr.right-pr.left+7));
+ const top=Math.min(preview.clientHeight-38,Math.max(4,sr.bottom-pr.top-36));
+ frameCaptureButton.style.left=left+'px';frameCaptureButton.style.top=top+'px';
+}
+positionFrameCamera();new ResizeObserver(positionFrameCamera).observe(preview);window.addEventListener('resize',positionFrameCamera);
+function showFrameCapture(v){hoveredCaptureVideo=v;}
+function scheduleHideFrameCapture(v){/* camera remains visible; hover only selects the source clip */}
 frameCaptureButton.style.display='grid';
 function nextEmptySlotAfter(video){
  const bounds=videoBounds(),idx=bounds.indexOf(video.slot);
@@ -500,30 +505,28 @@ function nextEmptySlotAfter(video){
  return null;
 }
 async function captureVideoFrame(){
- const v=hoveredCaptureVideo||activeVideo||videoClips.find(x=>currentTime>=x.slot&&currentTime<x.slot+(x.end-x.start));
- if(!v||v.provider!=='local'){ $('videoStatus').textContent='শুধু ডাউনলোড করা Local Footage থেকে ফ্রেম নেওয়া যাবে।';return; }
- const slot=nextEmptySlotAfter(v);
+ // Capture the exact frame already rendered in the 1080x1350 canvas.
+ // Do not seek a second video element: that was causing a different frame to be captured.
+ const source=hoveredCaptureVideo||activeVideo||videoClips.find(x=>currentTime>=x.slot&&currentTime<x.slot+(x.end-x.start));
+ if(!source||source.provider!=='local'){$('videoStatus').textContent='আগে Timeline-এ একটি Local Video Footage-এর ফ্রেম দেখাও।';return;}
+ const slot=nextEmptySlotAfter(source);
  if(slot===null){$('videoStatus').textContent='এই ফুটেজের পর কোনো খালি Cut Point নেই। আগে নতুন Cut Point যোগ করুন।';return;}
- const el=getLocal(v);
- const target=Math.max(0,Math.min(v.end-v.start-0.001,currentTime-v.slot));
- if(!Number.isFinite(target)){return;}
- stopPlayback();
- frameCaptureButton.disabled=true;
+ stopPlayback();frameCaptureButton.disabled=true;
  try{
-  if(el.readyState<2)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('ভিডিও ফ্রেম প্রস্তুত হয়নি।')),8000);el.addEventListener('loadeddata',()=>{clearTimeout(timer);resolve();},{once:true});el.addEventListener('error',()=>{clearTimeout(timer);reject(Error('ভিডিও ফ্রেম পড়া যায়নি।'));},{once:true});});
-  if(Math.abs(el.currentTime-target)>0.015||el.seeking){await new Promise((resolve,reject)=>{let done=false;const finish=(err)=>{if(done)return;done=true;clearTimeout(timer);el.removeEventListener('seeked',onSeek);el.removeEventListener('error',onError);err?reject(err):resolve();};const onSeek=()=>finish();const onError=()=>finish(Error('ভিডিও ফ্রেম seek করা যায়নি।'));const timer=setTimeout(()=>finish(Error('ফ্রেম লোড হতে সময় বেশি লাগছে।')),8000);el.addEventListener('seeked',onSeek,{once:true});el.addEventListener('error',onError,{once:true});el.currentTime=target;});}
-  if(el.readyState<2)throw Error('ফ্রেম ডেটা পাওয়া যায়নি।');
-  const canvas=document.createElement('canvas');canvas.width=el.videoWidth||1920;canvas.height=el.videoHeight||1080;
-  const c=canvas.getContext('2d');c.drawImage(el,0,0,canvas.width,canvas.height);
+  // Let the canvas finish its current paint, then snapshot exactly what the user sees.
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const canvas=document.createElement('canvas');canvas.width=stage.width;canvas.height=stage.height;
+  const c=canvas.getContext('2d');c.drawImage(stage,0,0,canvas.width,canvas.height);
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.94));
-  if(!blob)throw Error('স্ক্রিনশট ইমেজ তৈরি করা যায়নি।');
-  const file=new File([blob],`frame-${formatClock(currentTime).replace(/[:.]/g,'-')}.jpg`,{type:'image/jpeg'});
+  if(!blob)throw Error('ক্যানভাসের দৃশ্যমান ফ্রেম থেকে ইমেজ তৈরি করা যায়নি।');
+  const stamp=formatClock(currentTime).replace(/[:.]/g,'-');
+  const file=new File([blob],`canvas-frame-${stamp}.jpg`,{type:'image/jpeg'});
   addImages([file],false);
   const item=images[images.length-1];
-  if(item){item.slot=slot;}
-  render();saveProject();
-  $('videoStatus').textContent=`ফ্রেমটি ${slot.toFixed(3)}s Cut Point-এ যোগ হয়েছে।`;
- }catch(err){$('videoStatus').textContent=err.message||'ফ্রেম ক্যাপচার করা যায়নি।';}
+  if(item)item.slot=slot;
+  dropPreview=null;render();saveProject();
+  $('videoStatus').textContent=`ক্যানভাসে দেখা ফ্রেমটি ${slot.toFixed(3)}s Cut Point-এ যুক্ত হয়েছে।`;
+ }catch(err){$('videoStatus').textContent=err.message||'ফ্রেম ক্যাপচার করা যায়নি。';}
  finally{frameCaptureButton.disabled=false;}
 }
 frameCaptureButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();captureVideoFrame();});
@@ -1194,4 +1197,12 @@ body:not(.source-selecting) #videoLink{display:block!important;width:100%!import
 /* Timeline controls: neutral hover cursor; drag remains available by press-and-hold. */
 #playhead,#playheadGrip{cursor:default!important}
 #playheadGrip:active{cursor:default!important}
+</style>
+
+<style>
+/* Clean camera icon outside the canvas, anchored to preview panel bottom-right. */
+#frameCaptureButton{position:absolute!important;z-index:50!important;width:30px!important;height:30px!important;padding:6px!important;display:grid!important;place-items:center!important;left:auto;top:auto;border:1px solid #657080!important;border-radius:5px!important;background:rgba(30,34,41,.96)!important;color:#e8edf4!important;box-shadow:0 2px 8px #0006!important;cursor:pointer!important}
+#frameCaptureButton svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#frameCaptureButton:hover:not(:disabled){background:#3b4c61!important;border-color:#aab8c8!important}
+#frameCaptureButton:disabled{opacity:.45!important;cursor:wait!important}
 </style>
