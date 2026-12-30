@@ -495,7 +495,7 @@ function updateVideo(){
 const API_BASE='http://127.0.0.1:8765';
 let importing=false;
 let sourcePlayer=null, sourceDuration=0, sourceGeneration=0, sourceTimer=null, sourceDebounce=null, sourcePlaybackTimer=null;
-let clipStartTime=0, clipEndTime=0, clipLocked=false, clipSlot=null, clipSlotLength=0, clipZoomFactor=1, clipViewStart=0, clipViewEnd=0, clipViewCenter=null;
+let clipStartTime=0, clipEndTime=0, clipLocked=false, clipSlot=null, clipSlotLength=0, clipZoomFactor=1, clipViewStart=0, clipViewEnd=0, clipViewCenter=null, sourceObservedTime=0;
 const ytReady=new Promise((resolve,reject)=>{if(window.YT?.Player){resolve();return;}window.onYouTubeIframeAPIReady=resolve;const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>reject(Error('YouTube preview unavailable'));document.head.append(script);});
 ytReady.catch(()=>{});
 function emptySlots(){const b=videoBounds();return b.slice(0,-1).map((t,i)=>({t,end:b[i+1],i})).filter(x=>!imageAtSlot(x.i)&&!videoClips.some(v=>v.slot===x.t));}
@@ -543,7 +543,7 @@ for(const el of [$('clipRuler'),$('clipTrack')])el.addEventListener('wheel',e=>{
 // Frame-step selection: one arrow press moves the active pin by 1/30 second.
 document.addEventListener('keydown',e=>{if(!document.body.classList.contains('source-selecting')||!sourceDuration)return;if(e.altKey||e.ctrlKey||e.metaKey)return;const tag=(e.target?.tagName||'').toUpperCase();if(tag==='INPUT'&&e.target!==$('clipStart')&&e.target!==$('clipEnd'))return;if(tag==='TEXTAREA'||e.target?.isContentEditable)return;if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();const delta=e.key==='ArrowRight'?1/30:-1/30;if(clipLocked){clipEndTime=Math.max(clipStartTime+1/30,Math.min(clipStartTime+clipSlotLength,clipEndTime+delta));renderClipControls();$('importVideo').disabled=importing||clipEndTime<=clipStartTime;}else{clipStartTime=Math.max(0,Math.min(Math.max(0,sourceDuration-clipSlotLength),clipStartTime+delta));clipEndTime=clipStartTime+clipSlotLength;syncClip(true);}});
 window.addEventListener('resize',()=>{if(sourceDuration)renderClipControls();});
-async function loadSource(){const generation=++sourceGeneration;clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceDuration=0;videoDraft=null;resetClipEditor();if(sourcePlayer){sourcePlayer.destroy();sourcePlayer=null;}$('sourcePreview').replaceChildren();$('videoStatus').textContent='ভিডিও লোড হচ্ছে...';try{const draft=parseVideo($('videoLink').value);if(draft.provider!=='youtube')throw Error('Use a YouTube link');await ytReady;if(generation!==sourceGeneration)return;videoDraft=draft;document.body.classList.add('source-selecting');const host=document.createElement('div');$('sourcePreview').append(host);sourcePlayer=new YT.Player(host,{width:'100%',height:'100%',videoId:draft.id,playerVars:{playsinline:1,origin:location.origin,autoplay:0,controls:1,disablekb:0,fs:0,modestbranding:1,rel:0,iv_load_policy:3},events:{onReady:()=>{if(generation!==sourceGeneration)return;let tries=0;sourceTimer=setInterval(()=>{if(generation!==sourceGeneration)return;const d=sourcePlayer.getDuration();if(d>0){clearInterval(sourceTimer);sourceDuration=d;clipSlot=chooseClipSlot();if(!clipSlot){$('videoStatus').textContent='কোনো খালি Cut Slot নেই';return;}clipSlotLength=clipSlot.end-clipSlot.t;clipStartTime=0;clipEndTime=clipSlotLength;clipZoomFactor=1;sourcePlayer.pauseVideo();syncClip(false);$('videoStatus').textContent=`খালি Cut Slot: ${clipSlot.t.toFixed(3)}s – ${clipSlot.end.toFixed(3)}s`;sourcePlaybackTimer=setInterval(()=>{if(!sourcePlayer||clipLocked||sourcePlayer.getPlayerState()!==1)return;const t=sourcePlayer.getCurrentTime();clipStartTime=Math.max(0,Math.min(Math.max(0,sourceDuration-clipSlotLength),t));clipEndTime=clipStartTime+clipSlotLength;renderClipControls();},80);}else if(++tries>80){clearInterval(sourceTimer);$('videoStatus').textContent='ভিডিওর দৈর্ঘ্য পাওয়া যায়নি।';}},250);},onError:()=>{if(generation===sourceGeneration){clearInterval(sourceTimer);$('videoStatus').textContent='YouTube preview unavailable or embedding disabled.';}}}});}catch(e){if(generation===sourceGeneration)$('videoStatus').textContent=e.message;}}
+async function loadSource(){const generation=++sourceGeneration;clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceDuration=0;videoDraft=null;resetClipEditor();if(sourcePlayer){sourcePlayer.destroy();sourcePlayer=null;}$('sourcePreview').replaceChildren();$('videoStatus').textContent='ভিডিও লোড হচ্ছে...';try{const draft=parseVideo($('videoLink').value);if(draft.provider!=='youtube')throw Error('Use a YouTube link');await ytReady;if(generation!==sourceGeneration)return;videoDraft=draft;document.body.classList.add('source-selecting');const host=document.createElement('div');$('sourcePreview').append(host);sourcePlayer=new YT.Player(host,{width:'100%',height:'100%',videoId:draft.id,playerVars:{playsinline:1,origin:location.origin,autoplay:0,controls:1,disablekb:0,fs:0,modestbranding:1,rel:0,iv_load_policy:3},events:{onReady:()=>{if(generation!==sourceGeneration)return;let tries=0;sourceTimer=setInterval(()=>{if(generation!==sourceGeneration)return;const d=sourcePlayer.getDuration();if(d>0){clearInterval(sourceTimer);sourceDuration=d;clipSlot=chooseClipSlot();if(!clipSlot){$('videoStatus').textContent='কোনো খালি Cut Slot নেই';return;}clipSlotLength=clipSlot.end-clipSlot.t;clipStartTime=0;clipEndTime=clipSlotLength;clipZoomFactor=1;sourcePlayer.pauseVideo();syncClip(false);$('videoStatus').textContent=`খালি Cut Slot: ${clipSlot.t.toFixed(3)}s – ${clipSlot.end.toFixed(3)}s`;sourceObservedTime=sourcePlayer.getCurrentTime();sourcePlaybackTimer=setInterval(()=>{if(!sourcePlayer||clipLocked)return;const state=sourcePlayer.getPlayerState(),t=sourcePlayer.getCurrentTime();if(state===1){sourceObservedTime=t;clipStartTime=Math.max(0,Math.min(Math.max(0,sourceDuration-clipSlotLength),t));clipEndTime=clipStartTime+clipSlotLength;renderClipControls();positionConfirmAtPin();}else if(Math.abs(t-sourceObservedTime)>0.08){sourceObservedTime=t;clipStartTime=Math.max(0,Math.min(Math.max(0,sourceDuration-clipSlotLength),t));clipEndTime=clipStartTime+clipSlotLength;clipZoomFactor=1;clipViewCenter=null;syncClip(false);sourcePlayer.pauseVideo();positionConfirmAtPin();}},80);}else if(++tries>80){clearInterval(sourceTimer);$('videoStatus').textContent='ভিডিওর দৈর্ঘ্য পাওয়া যায়নি।';}},250);},onError:()=>{if(generation===sourceGeneration){clearInterval(sourceTimer);$('videoStatus').textContent='YouTube preview unavailable or embedding disabled.';}}}});}catch(e){if(generation===sourceGeneration)$('videoStatus').textContent=e.message;}}
 $('videoLink').addEventListener('input',()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceDuration=0;resetClipEditor();sourceDebounce=setTimeout(loadSource,450);});
 $('videoLink').addEventListener('paste',()=>{clearTimeout(sourceDebounce);setTimeout(()=>{sourceDuration=0;loadSource();},80);});
 $('confirmVideo').onclick=()=>{if(!sourceDuration||!clipSlot||importing)return;clipLocked=true;clipEndTime=clipStartTime+clipSlotLength;sourcePlayer?.pauseVideo();syncClip(false);$('videoStatus').textContent='Start locked. End marker বামে সরিয়ে ক্লিপ ছোট করুন, তারপর ইমপোর্ট চাপুন।';};
@@ -853,6 +853,51 @@ $('loadCuts').addEventListener('click',()=>{
 });
 // Layout is intentionally locked: fixed left video panel and fixed right tools.
 // No resize handles or drag handlers are active.
+// Precision source-ruler interaction: click to place the pin, and show Confirm only when resting.
+function positionConfirmAtPin(){
+ const btn=$('confirmVideo'),track=$('clipTrack');
+ if(!btn||!track||!sourceDuration||clipLocked)return;
+ const {a,b}=clipView(),span=Math.max(.001,b-a);
+ const pct=Math.max(0,Math.min(100,100*(clipStartTime-a)/span));
+ btn.style.left=pct+'%';btn.style.top='-25px';btn.style.transform='translateX(-50%)';
+}
+// Put the compact Confirm control directly above the start pin.
+$('clipTrack').appendChild($('confirmVideo'));
+$('confirmVideo').classList.add('confirm-compact');
+$('confirmVideo').style.position='absolute';
+$('confirmVideo').style.zIndex='12';
+$('confirmVideo').style.display='none';
+$('clipStart').addEventListener('pointerdown',()=>{$('confirmVideo').style.visibility='hidden';});
+$('clipStart').addEventListener('pointerup',()=>{setTimeout(()=>{$('confirmVideo').style.visibility='visible';positionConfirmAtPin();},90);});
+$('clipStart').addEventListener('pointercancel',()=>{$('confirmVideo').style.visibility='visible';positionConfirmAtPin();});
+$('clipStart').addEventListener('input',()=>{positionConfirmAtPin();});
+$('clipRuler').addEventListener('pointerdown',e=>{
+ if(!sourceDuration||clipLocked||e.target.closest('button'))return;
+ const rect=$('clipRuler').getBoundingClientRect(),view=clipView();
+ const x=Math.max(0,Math.min(1,(e.clientX-rect.left)/Math.max(1,rect.width)));
+ clipStartTime=Math.max(0,Math.min(Math.max(0,sourceDuration-clipSlotLength),view.a+x*(view.b-view.a)));
+ clipEndTime=clipStartTime+clipSlotLength;
+ if(sourcePlayer?.seekTo){sourcePlayer.seekTo(clipStartTime,true);sourcePlayer.pauseVideo();sourceObservedTime=clipStartTime;}
+ clipZoomFactor=1;clipViewCenter=null;syncClip(false);positionConfirmAtPin();$('confirmVideo').style.visibility='visible';
+});
+$('clipTrack').addEventListener('pointerdown',e=>{
+ if(e.target===$('clipStart')||e.target===$('clipEnd')||e.target===$('confirmVideo')||!sourceDuration||clipLocked)return;
+ const rect=$('clipTrack').getBoundingClientRect(),view=clipView();
+ const x=Math.max(0,Math.min(1,(e.clientX-rect.left)/Math.max(1,rect.width)));
+ clipStartTime=Math.max(0,Math.min(Math.max(0,sourceDuration-clipSlotLength),view.a+x*(view.b-view.a)));
+ clipEndTime=clipStartTime+clipSlotLength;
+ if(sourcePlayer?.seekTo){sourcePlayer.seekTo(clipStartTime,true);sourcePlayer.pauseVideo();sourceObservedTime=clipStartTime;}
+ clipZoomFactor=1;clipViewCenter=null;syncClip(false);positionConfirmAtPin();$('confirmVideo').style.visibility='visible';
+});
+// Reposition the floating Confirm control after ruler zoom/pan and resizing.
+const oldRenderClipControls=renderClipControls;
+renderClipControls=function(){oldRenderClipControls();positionConfirmAtPin();};
+const oldResetClipEditor=resetClipEditor;
+resetClipEditor=function(){oldResetClipEditor();$('confirmVideo').style.visibility='visible';$('confirmVideo').style.display='none';};
+const oldConfirmHandler=$('confirmVideo').onclick;
+$('confirmVideo').onclick=function(){if(oldConfirmHandler)oldConfirmHandler();$('confirmVideo').style.display='none';};
+$('clipStart').addEventListener('lostpointercapture',()=>{setTimeout(()=>{if(!clipLocked){$('confirmVideo').style.visibility='visible';positionConfirmAtPin();}},50);});
+
 paint();render();restoreProject();
 })();
 </script>
@@ -866,4 +911,24 @@ paint();render();restoreProject();
 #clipTrack input[type=range]{height:76px!important}
 #clipTrack input[type=range]::-webkit-slider-runnable-track{height:76px!important}
 #clipTrack input[type=range]::-moz-range-track{height:76px!important}
+</style>
+
+<style>
+
+/* Requested final pin geometry and floating confirm behavior */
+#clipEditor{min-height:104px!important}
+#clipRuler{height:104px!important}
+#clipRuler .tick{bottom:0!important;height:34px!important}
+#clipRuler .tick.minor{height:20px!important}
+#clipRuler .tick.major{height:48px!important}
+#clipTrack{height:104px!important;top:0!important;overflow:visible!important}
+#clipTrack input[type=range]{height:104px!important}
+#clipTrack input[type=range]::-webkit-slider-runnable-track{height:104px!important}
+#clipTrack input[type=range]::-moz-range-track{height:104px!important}
+#clipTrack input[type=range]::-webkit-slider-thumb{height:100px!important;background:radial-gradient(circle at 50% 6px,#e47777 0 5px,transparent 5.6px),linear-gradient(#e47777,#e47777) center 12px/1.5px 86px no-repeat!important}
+#clipTrack input[type=range]::-moz-range-thumb{height:100px!important;background:radial-gradient(circle at 50% 6px,#e47777 0 5px,transparent 5.6px),linear-gradient(#e47777,#e47777) center 12px/1.5px 86px no-repeat!important}
+#clipEnd::-webkit-slider-thumb{background:radial-gradient(circle at 50% 6px,#d6a66e 0 5px,transparent 5.6px),linear-gradient(#d6a66e,#d6a66e) center 12px/1.5px 86px no-repeat!important}
+#clipEnd::-moz-range-thumb{background:radial-gradient(circle at 50% 6px,#d6a66e 0 5px,transparent 5.6px),linear-gradient(#d6a66e,#d6a66e) center 12px/1.5px 86px no-repeat!important}
+#confirmVideo.confirm-compact{position:absolute!important;margin:0!important;padding:3px 7px!important;font-size:9px!important;line-height:1.1!important;min-height:0!important;width:max-content!important;border-radius:3px!important;white-space:nowrap!important;box-shadow:none!important}
+
 </style>
