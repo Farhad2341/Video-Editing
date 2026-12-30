@@ -219,9 +219,37 @@ function parseVideo(raw){const u=new URL(raw),h=u.hostname.toLowerCase();let id;
 function imageAtSlot(i){const b=videoBounds();if(i<0||i>=b.length-1||videoClips.some(v=>v.slot===b[i]))return undefined;let n=0;for(let j=0;j<i;j++)if(!videoClips.some(v=>v.slot===b[j]))n++;return images[n];}
 function imageSlot(i){const b=videoBounds();return b.slice(0,-1).filter(t=>!videoClips.some(v=>v.slot===t))[i];}
 function videoBounds(){return [0,...cuts.filter(x=>x>0&&x<duration).sort((a,b)=>a-b),duration];}
-function showVideo(v,t,key,playing){const r=stage.getBoundingClientRect(),p=preview.getBoundingClientRect();Object.assign(vf.style,{display:'block',left:(r.left-p.left)+'px',top:(r.top-p.top)+'px',width:r.width+'px',height:r.height+'px'});if(videoKey===key)return;videoKey=key;vf.src=v.provider==='youtube'?`https://www.youtube.com/embed/${v.id}?start=${Math.floor(t)}&end=${Math.ceil(v.end||t+3600)}&autoplay=${playing?1:0}&mute=1&playsinline=1`:'https://www.facebook.com/plugins/video.php?href='+encodeURIComponent(v.url)+'&show_text=false&autoplay='+playing+'&t='+Math.floor(t);}
+function showVideo(v,t,key,playing){
+  const r=stage.getBoundingClientRect(),p=preview.getBoundingClientRect();
+  Object.assign(vf.style,{display:'block',left:(r.left-p.left)+'px',top:(r.top-p.top)+'px',width:r.width+'px',height:r.height+'px'});
+  if(videoKey===key)return;
+  videoKey=key;
+  if(v.provider==='youtube'){
+    const start=Math.max(0,Number(t)||0);
+    const end=Math.max(start+1,Number(v.end)||start+3600);
+    vf.src=`https://www.youtube.com/embed/${v.id}?start=${Math.floor(start)}&end=${Math.ceil(end)}&autoplay=${playing?1:0}&mute=1&playsinline=1&enablejsapi=1`;
+  }else{
+    vf.src='https://www.facebook.com/plugins/video.php?href='+encodeURIComponent(v.url)+'&show_text=false&autoplay='+playing+'&t='+Math.floor(t);
+  }
+}
 function hideVideo(){if(videoKey){vf.src='about:blank';videoKey='';}vf.style.display='none';}
-function updateVideo(){if(videoDraft){showVideo(videoDraft,Number($('videoStart').value)||0,'draft',false);return true;}const v=videoClips.find(v=>currentTime>=v.slot&&currentTime<Math.min(v.slot+v.end-v.start,videoBounds().find(x=>x>v.slot)??duration));if(v){showVideo(v,v.start+currentTime-v.slot,`${v.slot}:${isPlaying}`,isPlaying);return true;}hideVideo();return false;}
+function updateVideo(){
+  if(videoDraft){
+    showVideo(videoDraft,Number($('videoStart').value)||0,'draft',false);
+    return true;
+  }
+  const v=videoClips.find(v=>currentTime>=v.slot&&currentTime<Math.min(v.slot+v.end-v.start,videoBounds().find(x=>x>v.slot)??duration));
+  if(v){
+    const sourceTime=v.start+currentTime-v.slot;
+    // While playing, keep one iframe instance alive. While scrubbing/paused,
+    // include the selected source time in the key so the preview seeks correctly.
+    const key=isPlaying?`${v.slot}:playing`:`${v.slot}:paused:${sourceTime.toFixed(2)}`;
+    showVideo(v,sourceTime,key,isPlaying);
+    return true;
+  }
+  hideVideo();
+  return false;
+}
 $('loadVideo').onclick=()=>{try{stopPlayback();videoDraft=parseVideo($('videoLink').value);videoKey='';paint();$('videoStatus').textContent='Choose start and end seconds.';}catch(e){$('videoStatus').textContent=e.message;}};
 $('closeVideo').onclick=()=>{videoDraft=null;hideVideo();paint();};
 $('confirmVideo').onclick=()=>{if(restoringProject||!videoDraft)return;const start=Number($('videoStart').value),end=Number($('videoEnd').value),b=videoBounds();if(!(start>=0&&end>start)){ $('videoStatus').textContent='Invalid time range';return;}const i=b.slice(0,-1).findIndex((t,i)=>!imageAtSlot(i)&&!videoClips.some(v=>v.slot===t));if(i<0){$('videoStatus').textContent='No empty cut slot';return;}const fittedEnd=Math.min(end,start+b[i+1]-b[i]);videoClips.push({...videoDraft,start,end:fittedEnd,slot:b[i]});dropPreview=null;videoDraft=null;hideVideo();render();setPlayhead(b[i]);trackArea.scrollLeft=Math.max(0,b[i]*SCALE-40);$('imageTrack').scrollIntoView({block:'nearest',inline:'nearest'});saveProject();$('videoStatus').textContent=fittedEnd<end?'Clip added to IMAGE track (trimmed to fit)':'Clip added to IMAGE track';};
