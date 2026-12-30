@@ -57,7 +57,7 @@ audio{display:none}
  </div>
  <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
  <section class="timeline">
-  <div class="timeline-head"><button id="playToggle">▶ Play</button><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">কাট পয়েন্ট ফাইল আপলোড</button><label class="speed-control">Speed <input id="zoomSpeed" type="range" min="0.5" max="10" step="0.1" value="2"><output id="speedValue">2.0%/s</output></label><label class="speed-control">Max Scale <input id="maxScaleInput" type="number" min="5" max="100" step="1" value="80" style="width:65px;background:#0c130e;color:#edf5ee;border:1px solid #52765d;border-radius:5px;padding:5px">%</label><label class="speed-control">Corner Radius <input id="cornerRadius" type="range" min="0" max="50" step="1" value="5"><output id="cornerValue">5%</output></label><label class="speed-control">Border <input id="borderWidth" type="number" min="0" max="50" step="0.5" value="1" style="width:60px;background:#0c130e;color:#edf5ee;border:1px solid #52765d;border-radius:5px;padding:5px">px</label></div>
+  <div class="timeline-head"><button id="playToggle">▶ Play</button><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">কাট পয়েন্ট ফাইল আপলোড</button><label class="speed-control">Speed <input id="zoomSpeed" type="range" min="0.5" max="10" step="0.1" value="2"><output id="speedValue">2.0%/s</output></label><label class="speed-control">Slide Duration <input id="entrySpeed" type="range" min="0.05" max="1.5" step="0.05" value="0.30"><output id="entryValue">0.30s</output></label><label class="speed-control">Max Scale <input id="maxScaleInput" type="number" min="5" max="100" step="1" value="80" style="width:65px;background:#0c130e;color:#edf5ee;border:1px solid #52765d;border-radius:5px;padding:5px">%</label><label class="speed-control">Corner Radius <input id="cornerRadius" type="range" min="0" max="50" step="1" value="5"><output id="cornerValue">5%</output></label><label class="speed-control">Border <input id="borderWidth" type="number" min="0" max="50" step="0.5" value="1" style="width:60px;background:#0c130e;color:#edf5ee;border:1px solid #52765d;border-radius:5px;padding:5px">px</label></div>
   <div class="track-area" id="trackArea">
    <div class="ruler" id="ruler"></div>
    <div class="tracks" id="tracks">
@@ -85,6 +85,7 @@ let audioURL='',images=[],cuts=[],duration=30,currentTime=0,isPlaying=false,rafI
 const SCALE=70;
 const PRESETS=["Right Slide","Left Slide","Top Slide","Bottom Slide","Rotation Zoom","Diagonal Glide","Precision Slide"];
 let dropPreview=null, editItem=null, drag=null;
+let entrySeconds=0.30;
 let mode="image", speed=2, maxScale=0.80, cornerRadius=5, borderWidth=1;
 const preview=stage.parentElement, ghost=$('cropGhost');
 function activeItem(){return dropPreview || images[cuts.filter(x=>x>0&&currentTime>=x).length];}
@@ -184,6 +185,7 @@ function setMode(next){
 }
 $('imageMode').onclick=()=>setMode('image');
 $('editMode').onclick=()=>setMode('edit');
+$('entrySpeed').oninput=()=>{entrySeconds=Number($('entrySpeed').value);$('entryValue').textContent=entrySeconds.toFixed(2)+'s';paint();};
 $('zoomSpeed').oninput=()=>{speed=Number($('zoomSpeed').value);$('speedValue').textContent=speed.toFixed(1)+'%/s';paint();};
 $('maxScaleInput').addEventListener('input',()=>{
  const value=$('maxScaleInput').valueAsNumber;
@@ -265,7 +267,7 @@ function paint(){
    ctx.drawImage(bg,-pad,-pad);ctx.restore();
     // Fast original slide, centered immediately after entry; no residual drift.
     let dx=0,dy=0,opacity=1;
-    const entryDuration=Math.min(.30,layerDuration*.25);
+    const entryDuration=Math.min(entrySeconds,layerDuration*.25);
     const t=Math.min(1,elapsed/Math.max(.001,entryDuration));
     const remain=1-t; // constant-speed entry, no slow tail
     const travelX=(stage.width+frame.w*startScale)/2+4;
