@@ -6,7 +6,7 @@
 <title>Image & Audio Timeline</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:#101712;color:#edf5ee;font:14px Arial,sans-serif}
-.app{height:100vh;display:flex;flex-direction:column;padding:14px;gap:12px}
+.app{height:100vh;display:grid;grid-template-columns:var(--video-col,clamp(280px,25vw,390px)) 8px minmax(220px,1fr) 6px var(--tools-col,150px);grid-template-rows:minmax(180px,1fr) var(--timeline-h,320px);gap:10px;padding:14px;min-width:0}
 .top{display:flex;gap:0;flex:1;min-height:210px;min-width:0}
 .preview{position:relative;overflow:hidden;flex:1;min-width:180px;background:#17231c;border:1px solid #304638;border-radius:12px;display:flex;align-items:center;justify-content:center;padding:12px}
 canvas#stage{height:100%;max-width:100%;aspect-ratio:4/5;background:#050805;border:1px solid #385442;border-radius:6px;object-fit:contain}
@@ -46,36 +46,42 @@ audio{display:none}
 .clip{cursor:pointer}.clip.selected{outline:2px solid #fff;outline-offset:-2px;box-shadow:0 0 0 2px #ff5252;z-index:3}#deleteLayer:disabled{opacity:.4;cursor:default}
 .video-panel{flex:0 0 clamp(300px,32vw,480px);min-width:240px;margin:0;min-height:0}.video-panel .video-import{min-width:0}.video-panel select{width:100%;min-width:0}#sourcePreview iframe{width:100%;height:100%}@media(max-width:1000px) and (min-width:701px){.tools{flex-basis:180px;width:180px}.overlay-tools{flex-basis:100px}.video-panel{flex-basis:280px}}@media(max-width:700px){.video-panel{flex:0 0 auto!important;width:100%!important;max-height:380px;min-width:0}.top{overflow:auto}}
 
-/* Revised workspace layout: video import left, preview center, compact tools right */
-.top{align-items:stretch;gap:8px;}
-.video-panel{order:0!important;flex:0 0 clamp(280px,25vw,390px)!important;width:clamp(280px,25vw,390px);height:100%;max-height:none;min-height:0;overflow:auto;margin:0!important;}
-#videoResizer{order:1;cursor:col-resize;}
-.preview{order:2;min-width:180px;}
-#colResizer{order:3;}
-#rightTools{order:4;flex:0 0 150px;width:150px;min-width:125px;display:flex;flex-direction:column;gap:10px;overflow:visible;padding:0;}
-#tools{display:flex;flex:0 0 auto;width:100%;min-width:0;padding:0;gap:7px;flex-direction:column;}
-#tools .drop{flex:none;min-height:52px;padding:7px;border-radius:8px;}
-#tools .drop strong{font-size:12px;}#tools .drop small{font-size:10px;margin-top:3px;}
-#overlayTools{order:0;position:relative;flex:none;width:100%;min-width:0;margin:0;padding:0;border:0;background:transparent;display:block;}
-#overlayToggle{width:100%;min-height:48px;background:#17231c;color:#a7efb8;border:1px solid #52765d;border-radius:8px;text-align:center;font-weight:700;cursor:pointer;}
-#overlayPopup{display:none;position:absolute;right:0;top:54px;width:min(270px,80vw);z-index:30;padding:10px;background:#17231c;border:1px solid #52765d;border-radius:9px;box-shadow:0 8px 24px #0009;gap:9px;}
-#overlayPopup.open{display:flex;flex-direction:column;}
-#overlayPopup .drop{min-height:55px;flex:none;padding:8px;}
-#overlayPopup label{display:flex;flex-direction:column;gap:5px;font-size:12px;}
-#overlayPopup input[type=range]{width:100%;}
-#overlayPopup output{color:#a7efb8;}
-#tools{order:1;}
-#videoResizer{flex:0 0 8px;width:8px;margin:0 2px;}
-#colResizer{flex:0 0 6px;width:6px;margin:0 2px;}
-@media(max-width:900px){#rightTools{flex-basis:125px;width:125px;min-width:110px}.video-panel{flex-basis:260px!important;width:260px;}}
-@media(max-width:700px){.top{flex-direction:column;overflow:auto}.video-panel{order:0!important;width:100%!important;flex:0 0 auto!important;max-height:none;height:auto}.preview{order:2;min-height:300px}.top #rightTools{order:3;width:100%;flex:0 0 auto;flex-direction:row;align-items:flex-start}.top #tools{flex-direction:row;flex:1}.top #tools .drop{flex:1}.top #overlayTools{width:130px;flex:0 0 130px}.v-resizer{display:none!important}#overlayPopup{right:0;left:auto}}
+/* Full-height video import rail; timeline occupies the workspace to its right */
+.top{display:contents}
+#videoPanel{grid-column:1;grid-row:1 / 3;min-width:0;width:auto!important;height:auto!important;max-height:none;overflow:auto;margin:0!important;align-self:stretch}
+#videoResizer{grid-column:2;grid-row:1 / 3;cursor:col-resize;width:8px;flex:none;margin:0}
+.preview{grid-column:3;grid-row:1;min-width:0;min-height:0}
+#colResizer{grid-column:4;grid-row:1;cursor:col-resize;width:6px;flex:none;margin:0}
+#rightTools{grid-column:5;grid-row:1;min-width:0;width:auto;display:flex;flex-direction:column;gap:10px;overflow:visible;padding:0}
+#tools{display:flex;flex:0 0 auto;width:100%;min-width:0;padding:0;gap:7px;flex-direction:column}
+#tools .drop{flex:none;min-height:52px;padding:7px;border-radius:8px}
+#tools .drop strong{font-size:12px}#tools .drop small{font-size:10px;margin-top:3px}
+#overlayTools{position:relative;flex:none;width:100%;min-width:0;margin:0;padding:0;border:0;background:transparent;display:block}
+#overlayToggle{width:100%;min-height:48px;background:#17231c;color:#a7efb8;border:1px solid #52765d;border-radius:8px;font-weight:700;cursor:pointer}
+#overlayPopup{display:none;position:absolute;right:0;top:54px;width:min(270px,80vw);z-index:30;padding:10px;background:#17231c;border:1px solid #52765d;border-radius:9px;box-shadow:0 8px 24px #0009;gap:9px}
+#overlayPopup.open{display:flex;flex-direction:column}#overlayPopup .drop{min-height:55px;flex:none;padding:8px}#overlayPopup label{display:flex;flex-direction:column;gap:5px;font-size:12px}#overlayPopup input[type=range]{width:100%}#overlayPopup output{color:#a7efb8}
+.timeline{grid-column:3 / 6;grid-row:2;width:100%;height:auto;min-width:0;min-height:150px;margin:0}
+#rowResizer{display:none}
+#loadVideo{display:none!important}
+#targetSlot{display:none!important}#videoPanel label:has(#targetSlot){display:none!important}
+#sourceScale{height:20px!important;background:repeating-linear-gradient(90deg,#78917f 0 1px,transparent 1px 10px),#263a2c!important;border:1px solid #52765d;border-radius:4px;overflow:visible!important;margin:8px 2px 3px}
+#sourceRange{height:5px!important;top:7px!important;border-radius:3px;background:#77df91!important;opacity:.75}
+#sourceMarker{height:20px!important;appearance:none;-webkit-appearance:none;background:transparent!important;cursor:ew-resize;z-index:3}
+#sourceMarker::-webkit-slider-runnable-track{height:2px;background:transparent}
+#sourceMarker::-moz-range-track{height:2px;background:transparent}
+#sourceMarker::-webkit-slider-thumb{-webkit-appearance:none;width:3px;height:18px;background:#ff5252;border:0;border-radius:2px;margin-top:-8px;box-shadow:0 0 0 2px #ff525255}
+#sourceMarker::-moz-range-thumb{width:3px;height:18px;background:#ff5252;border:0;border-radius:2px}
+#sourceTicks{display:block;position:relative;height:15px;font:9px monospace;color:#a9b9ac;white-space:nowrap}
+#sourceTicks .tick{position:absolute;top:0;transform:translateX(-50%);border-left:1px dashed #829789;padding-left:3px;height:12px}
+@media(max-width:850px){.app{grid-template-columns:220px 6px minmax(180px,1fr) 5px 112px;gap:7px;padding:8px}#videoPanel{font-size:12px}}
+@media(max-width:650px){.app{height:auto;min-height:100vh;display:flex;flex-direction:column;overflow:auto}.top{display:flex;flex-direction:column;overflow:visible}.video-panel{width:100%!important;flex:none!important;max-height:none}.preview{min-height:300px;order:2}#rightTools{width:100%;flex-direction:row;align-items:flex-start}#tools{flex-direction:row;flex:1}#tools .drop{flex:1}#overlayTools{width:130px;flex:0 0 130px}.v-resizer{display:none!important}.timeline{height:280px;flex:0 0 280px}#overlayPopup{right:0;left:auto}}
 
 </style>
 </head>
 <body>
 <div class="app">
  <div class="top">
-  <div class="video-import video-panel" id="videoPanel"><strong>Video Clip Import</strong><div class="video-import"><input id="videoLink" placeholder="লিংক যুক্ত করুন"><button id="loadVideo">Load Video</button><div id="sourcePreview" style="width:100%;aspect-ratio:16/9;background:#000"></div><label>Target cut slot<select id="targetSlot"></select></label><div id="sourceScale" style="position:relative;height:32px;background:#304638;overflow:hidden"><div id="sourceRange" style="position:absolute;height:100%;background:#77df9166;pointer-events:none"></div><input id="sourceMarker" type="range" min="0" max="0" step="0.001" value="0" style="position:absolute;inset:0;width:100%;margin:0;padding:0"></div><small id="sourceTicks"></small><label>Start (s)<input id="videoStart" type="number" min="0" step="0.001" value="0"></label><label>End (auto)<input id="videoEnd" type="number" readonly value="0"></label><small id="slotInfo"></small><button id="confirmVideo">Confirm Clip</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div></div>
+  <div class="video-import video-panel" id="videoPanel"><strong>Video Clip Import</strong><div class="video-import"><input id="videoLink" placeholder="লিংক যুক্ত করুন"><div id="sourcePreview" style="width:100%;aspect-ratio:16/9;background:#000"></div><label>Target cut slot<select id="targetSlot"></select></label><div id="sourceScale" style="position:relative;height:32px;background:#304638;overflow:hidden"><div id="sourceRange" style="position:absolute;height:100%;background:#77df9166;pointer-events:none"></div><input id="sourceMarker" type="range" min="0" max="0" step="0.001" value="0" style="position:absolute;inset:0;width:100%;margin:0;padding:0"></div><small id="sourceTicks"></small><label>Start (s)<input id="videoStart" type="number" min="0" step="0.001" value="0"></label><label>End (auto)<input id="videoEnd" type="number" readonly value="0"></label><small id="slotInfo"></small><button id="confirmVideo">Confirm Clip</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div></div>
   <div class="v-resizer" id="videoResizer" title="ডানে-বামে টেনে Video Clip Import-এর প্রস্থ পরিবর্তন করুন"></div>
   <section class="preview"><div class="mode-switch"><button id="imageMode" aria-pressed="true">Image Mode</button><button id="editMode" aria-pressed="false">Edit Mode</button></div><img id="cropGhost" alt="" draggable="false"><button id="cropDone">✓ Done</button><canvas id="stage" width="1080" height="1350"></canvas><iframe id="videoFrame" class="video-frame" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></section>
   <div class="v-resizer" id="colResizer" title="ডানদিকের আপলোড অপশনের প্রস্থ পরিবর্তন করুন"></div>
@@ -303,11 +309,11 @@ let sourcePlayer=null, sourceDuration=0, sourceGeneration=0, sourceTimer;
 const ytReady=new Promise((resolve,reject)=>{if(window.YT?.Player){resolve();return;}window.onYouTubeIframeAPIReady=resolve;const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>reject(Error('YouTube preview unavailable'));document.head.append(script);});
 ytReady.catch(()=>{});
 function emptySlots(){const b=videoBounds();return b.slice(0,-1).map((t,i)=>({t,end:b[i+1],i})).filter(x=>!imageAtSlot(x.i)&&!videoClips.some(v=>v.slot===x.t));}
-function refreshSlots(){const select=$('targetSlot'),old=select.value,slots=emptySlots();select.replaceChildren();for(const x of slots){const o=document.createElement('option');o.value=String(x.t);o.textContent=`${x.t.toFixed(3)} - ${x.end.toFixed(3)}s`;select.append(o);}if(slots.some(x=>String(x.t)===old))select.value=old;else {const at=slots.find(x=>currentTime>=x.t&&currentTime<x.end);if(at)select.value=String(at.t);}return slots.find(x=>String(x.t)===select.value);}
-function syncSource(seek=false){const slot=refreshSlots(),len=slot?slot.end-slot.t:0,max=Math.max(0,sourceDuration-len);const start=Math.max(0,Math.min(max,Number($('videoStart').value)||0));$('videoStart').value=start.toFixed(3);$('videoStart').max=max;$('videoEnd').value=(start+len).toFixed(3);$('sourceMarker').max=max;$('sourceMarker').value=start;$('sourceRange').style.left=(sourceDuration?100*start/sourceDuration:0)+'%';$('sourceRange').style.width=(sourceDuration?100*len/sourceDuration:0)+'%';$('sourceTicks').textContent=`0s | ${(sourceDuration/2).toFixed(1)}s | ${sourceDuration.toFixed(1)}s`;$('slotInfo').textContent=slot?`Required: ${len.toFixed(3)}s`:'No empty cut slot';$('confirmVideo').disabled=importing||!sourceDuration||!slot||len>sourceDuration||len>600;if(seek&&sourcePlayer?.seekTo)sourcePlayer.seekTo(start,true);}
+function refreshSlots(){const select=$('targetSlot'),old=select.value,slots=emptySlots();select.replaceChildren();for(const x of slots){const o=document.createElement('option');o.value=String(x.t);o.textContent=`${x.t.toFixed(3)} - ${x.end.toFixed(3)}s`;select.append(o);}if(slots.some(x=>String(x.t)===old))select.value=old;else {const at=slots.find(x=>currentTime>=x.t&&currentTime<x.end);if(at)select.value=String(at.t);else if(slots.length)select.value=String(slots[0].t);}return slots.find(x=>String(x.t)===select.value);}
+function syncSource(seek=false){const slot=refreshSlots(),len=slot?slot.end-slot.t:0,max=Math.max(0,sourceDuration-len);const start=Math.max(0,Math.min(max,Number($('videoStart').value)||0));$('videoStart').value=start.toFixed(3);$('videoStart').max=max;$('videoEnd').value=(start+len).toFixed(3);$('sourceMarker').max=max;$('sourceMarker').value=start;$('sourceRange').style.left=(sourceDuration?100*start/sourceDuration:0)+'%';$('sourceRange').style.width=(sourceDuration?100*len/sourceDuration:0)+'%';const ticks=$('sourceTicks');ticks.replaceChildren();if(sourceDuration>0){for(let i=0;i<=4;i++){const mark=document.createElement('span');mark.className='tick';mark.style.left=(i*25)+'%';mark.textContent=(sourceDuration*i/4).toFixed(i===0||i===4?0:1)+'s';ticks.append(mark);}}$('slotInfo').textContent=slot?`Required: ${len.toFixed(3)}s`:'No empty cut slot';$('confirmVideo').disabled=importing||!sourceDuration||!slot||len>sourceDuration||len>600;if(seek&&sourcePlayer?.seekTo)sourcePlayer.seekTo(start,true);}
 $('sourceMarker').oninput=()=>{$('videoStart').value=$('sourceMarker').value;syncSource(true);};$('videoStart').onchange=()=>syncSource(true);$('targetSlot').onchange=()=>syncSource(true);
 async function loadSource(){const generation=++sourceGeneration;clearInterval(sourceTimer);sourceDuration=0;videoDraft=null;if(sourcePlayer){sourcePlayer.destroy();sourcePlayer=null;}$('sourcePreview').replaceChildren();syncSource();try{const draft=parseVideo($('videoLink').value);if(draft.provider!=='youtube')throw Error('Use a YouTube link');await ytReady;if(generation!==sourceGeneration)return;videoDraft=draft;const host=document.createElement('div');$('sourcePreview').append(host);$('videoStatus').textContent='Loading video duration...';sourcePlayer=new YT.Player(host,{width:'100%',height:'100%',videoId:draft.id,playerVars:{playsinline:1,origin:location.origin},events:{onReady:()=>{if(generation!==sourceGeneration)return;sourcePlayer.mute();sourcePlayer.playVideo();let tries=0;sourceTimer=setInterval(()=>{if(generation!==sourceGeneration)return;const d=sourcePlayer.getDuration();if(d>0){clearInterval(sourceTimer);sourceDuration=d;sourcePlayer.pauseVideo();syncSource(true);$('videoStatus').textContent='Choose start marker, then Confirm Clip.';}else if(++tries>80){clearInterval(sourceTimer);$('videoStatus').textContent='Duration unavailable. Press play in preview or reload.';}},250);},onError:()=>{if(generation===sourceGeneration){clearInterval(sourceTimer);$('videoStatus').textContent='YouTube preview unavailable or embedding disabled.';}}}});}catch(e){if(generation===sourceGeneration)$('videoStatus').textContent=e.message;}}
-$('loadVideo').onclick=loadSource;let sourceDebounce;$('videoLink').addEventListener('input',()=>{clearTimeout(sourceDebounce);sourceDuration=0;syncSource();sourceDebounce=setTimeout(loadSource,450);});
+let sourceDebounce;$('videoLink').addEventListener('input',()=>{clearTimeout(sourceDebounce);sourceDuration=0;syncSource();sourceDebounce=setTimeout(loadSource,450);});$('videoLink').addEventListener('paste',()=>{clearTimeout(sourceDebounce);setTimeout(()=>{sourceDuration=0;loadSource();},80);});
 $('closeVideo').onclick=()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);sourceGeneration++;if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoStatus').textContent='';syncSource();};
 $('confirmVideo').onclick=async()=>{if(restoringProject||importing)return;const status=$('videoStatus');try{const draft=parseVideo($('videoLink').value);if(draft.provider!=='youtube')throw Error('Use a YouTube link');if(!videoDraft||videoDraft.id!==draft.id||!sourceDuration)throw Error('Load source video first');syncSource();const start=Number($('videoStart').value),b=videoBounds(),chosen=Number($('targetSlot').value),idx=b.indexOf(chosen),end=start+(b[idx+1]-b[idx]);if(end>sourceDuration+.000001)throw Error('Source video too short');if(!(start>=0&&end>start))throw Error('Invalid time range');const i=b.slice(0,-1).findIndex((t,i)=>t===chosen&&!imageAtSlot(i)&&!videoClips.some(v=>v.slot===t));if(i<0)throw Error('No empty cut slot');if(end-start>b[i+1]-b[i]+.0001)throw Error('Clip is longer than empty slot');if(!confirm('Download only this selected clip? Confirm you have permission.'))return;importing=true;$('confirmVideo').disabled=true;stopPlayback();status.textContent='Downloading selected footage...';const res=await fetch(API_BASE+'/clip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'https://www.youtube.com/watch?v='+draft.id,start,end})});const data=await res.json();if(!res.ok)throw Error(data.error||'Import failed');if(!data.url)throw Error('Server did not return a video URL');const footageURL=new URL(data.url,API_BASE).href;const bounds=videoBounds();if(!bounds.includes(b[i])||Math.abs(end-start-((bounds[bounds.indexOf(b[i])+1]??b[i])-b[i]))>.0001||videoClips.some(v=>v.slot===b[i])||imageAtSlot(bounds.indexOf(b[i])))throw Error('Slot changed during import');videoClips.push({provider:'local',url:footageURL,start,end,slot:b[i],zoom:1,offset:0});videoDraft=null;dropPreview=null;render();setPlayhead(b[i]);saveProject();status.textContent='Footage added';}catch(e){status.textContent=e instanceof TypeError?'Cannot connect to Python server. Start server.py and allow local network access.':e.message;}finally{importing=false;syncSource();}};
 function paint(){
@@ -625,11 +631,11 @@ window.addEventListener('pointermove',e=>{
   const top=$('top')||document.querySelector('.top');
   const rect=top.getBoundingClientRect();
   const w=Math.max(110,Math.min(240,rect.right-e.clientX-8));
-  $('rightTools').style.width=w+'px';$('rightTools').style.flexBasis=w+'px';
+  document.querySelector('.app').style.setProperty('--tools-col',w+'px');
  }else if(layoutMode==='video'){
-  const max=Math.max(240,Math.min(800,document.querySelector('.top').clientWidth-$('rightTools').getBoundingClientRect().width-220));
+  const max=Math.max(240,Math.min(800,document.querySelector('.app').clientWidth-360));
   const w=Math.max(240,Math.min(max,videoResizeWidth+videoResizeX-e.clientX));
-  videoPanel.style.flexBasis=w+'px';videoPanel.style.width=w+'px';
+  document.querySelector('.app').style.setProperty('--video-col',w+'px');
  }else if(layoutMode==='row'){
   const app=document.querySelector('.app'),rect=app.getBoundingClientRect();
   const h=Math.max(150,Math.min(rect.height-260,rect.bottom-e.clientY-14));
