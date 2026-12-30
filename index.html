@@ -94,7 +94,7 @@ function geometry(item){
  const y=0;
  return item.manual||{scale,x,y};
 }
-function endCrop(){editItem=null;drag=null;preview.classList.remove('editing');ghost.removeAttribute('src');}
+function endCrop(){stopZoom();editItem=null;drag=null;preview.classList.remove('editing');ghost.removeAttribute('src');}
 function updateGhost(item,g){
  const r=stage.getBoundingClientRect(),p=preview.getBoundingClientRect();
  const kx=stage.clientWidth/stage.width,ky=stage.clientHeight/stage.height;
@@ -103,21 +103,32 @@ function updateGhost(item,g){
 }
 function toggleCrop(){if(editItem){endCrop();paint();return;}const item=activeItem();if(!item?.img.naturalWidth)return;stopPlayback();editItem=item;preview.classList.add('editing');paint();}
 stage.addEventListener('dblclick',toggleCrop);$('cropDone').addEventListener('click',()=>{endCrop();paint()});
-// Center-based wheel zoom, active only in crop mode.
+// Fine, animated center-based wheel zoom.
+let zoomFrame=0, zoomTarget=null;
+function stopZoom(){cancelAnimationFrame(zoomFrame);zoomFrame=0;zoomTarget=null;}
+function animateZoom(){
+ zoomFrame=0;
+ if(!editItem||zoomTarget===null){stopZoom();return;}
+ const g=geometry(editItem),iw=editItem.img.naturalWidth,ih=editItem.img.naturalHeight;
+ const diff=zoomTarget-g.scale;
+ const done=Math.abs(diff)<g.scale*.0001;
+ const scale=done?zoomTarget:g.scale+diff*.18;
+ editItem.manual={scale,x:g.x+(g.scale-scale)*iw/2,y:g.y+(g.scale-scale)*ih/2};
+ paint();
+ if(done)zoomTarget=null;else zoomFrame=requestAnimationFrame(animateZoom);
+}
 preview.addEventListener('wheel',e=>{
  if(!editItem)return;
  e.preventDefault();
- const g=geometry(editItem), iw=editItem.img.naturalWidth, ih=editItem.img.naturalHeight;
+ const g=geometry(editItem),base=stage.height/editItem.img.naturalHeight;
  const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?stage.clientHeight:1);
- const base=stage.height/ih;
- const scale=Math.max(base*.1,Math.min(base*20,g.scale*Math.exp(-delta*.0015)));
- const ratio=scale/g.scale;
- const cx=g.x+iw*g.scale/2, cy=g.y+ih*g.scale/2;
- editItem.manual={scale,x:cx-iw*scale/2,y:cy-ih*scale/2};
- drag=null;paint();
+ const step=Math.max(-1,Math.min(1,delta/100));
+ zoomTarget=Math.max(base*.1,Math.min(base*20,(zoomTarget??g.scale)*Math.exp(-step*.015)));
+ drag=null;
+ if(!zoomFrame)zoomFrame=requestAnimationFrame(animateZoom);
 },{passive:false});
 for(const el of [stage,ghost]){
- el.addEventListener('pointerdown',e=>{if(!editItem||e.button!==0)return;const g=geometry(editItem);drag={id:e.pointerId,x:e.clientX,y:e.clientY,g:{...g}};el.setPointerCapture(e.pointerId);});
+ el.addEventListener('pointerdown',e=>{if(!editItem||e.button!==0)return;stopZoom();const g=geometry(editItem);drag={id:e.pointerId,x:e.clientX,y:e.clientY,g:{...g}};el.setPointerCapture(e.pointerId);});
  el.addEventListener('pointermove',e=>{if(!drag||!editItem||drag.id!==e.pointerId)return;const g=drag.g;editItem.manual={scale:g.scale,x:g.x+(e.clientX-drag.x)*stage.width/stage.clientWidth,y:g.y+(e.clientY-drag.y)*stage.height/stage.clientHeight};paint();});
  for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,()=>{drag=null});
 }
