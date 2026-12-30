@@ -63,7 +63,7 @@ audio{display:none}
  </div>
  <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
  <section class="timeline">
-  <div class="timeline-head"><button id="playToggle">▶ Play</button><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">কাট পয়েন্ট ফাইল আপলোড</button></div>
+  <div class="timeline-head"><button id="playToggle">▶ Play</button><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">কাট পয়েন্ট ফাইল আপলোড</button><button id="resetProject" class="secondary" style="margin-left:auto;color:#ffb6b6">↻ Reset</button></div>
   <div class="track-area" id="trackArea">
    <div class="ruler" id="ruler"></div>
    <div class="tracks" id="tracks">
@@ -87,7 +87,7 @@ audio{display:none}
 (()=>{
 const $=id=>document.getElementById(id), stage=$('stage'),ctx=stage.getContext('2d');
 const audio=$('audio'),audioInput=$('audioInput'),imageInput=$('imageInput');
-let audioURL='',images=[],cuts=[],duration=30,currentTime=0,isPlaying=false,rafId=0,lastFrame=0;
+let audioFile=null, audioURL='',images=[],cuts=[],duration=30,currentTime=0,isPlaying=false,rafId=0,lastFrame=0;
 const SCALE=70;
 const PRESETS=["Right Slide","Left Slide","Top Slide","Bottom Slide","Rotation Zoom","Diagonal Glide","Precision Slide"];
 let dropPreview=null, editItem=null, drag=null;
@@ -129,7 +129,7 @@ function animateZoom(){
  const scale=done?zoomTarget:g.scale+diff*.18;
  editItem.manual={scale,x:g.x+(g.scale-scale)*iw/2,y:g.y+(g.scale-scale)*ih/2};
  paint();
- if(done)zoomTarget=null;else zoomFrame=requestAnimationFrame(animateZoom);
+ if(done){zoomTarget=null;saveProject();}else zoomFrame=requestAnimationFrame(animateZoom);
 }
 preview.addEventListener('wheel',e=>{
  if(!editItem)return;
@@ -144,7 +144,7 @@ preview.addEventListener('wheel',e=>{
 for(const el of [stage,ghost]){
  el.addEventListener('pointerdown',e=>{if(!editItem||e.button!==0)return;stopZoom();const g=geometry(editItem);drag={id:e.pointerId,x:e.clientX,y:e.clientY,g:{...g}};el.setPointerCapture(e.pointerId);});
  el.addEventListener('pointermove',e=>{if(!drag||!editItem||drag.id!==e.pointerId)return;const g=drag.g;editItem.manual={scale:g.scale,x:g.x+(e.clientX-drag.x)*stage.width/stage.clientWidth,y:g.y};paint();});
- for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,()=>{drag=null});
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,()=>{if(drag)saveProject();drag=null});
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&editItem){endCrop();paint()}});
 new ResizeObserver(()=>{if(editItem)paint()}).observe(stage);
@@ -324,23 +324,24 @@ function bindDrop(box,input,handler){
  box.addEventListener('drop',e=>{e.preventDefault();box.classList.remove('over');handler([...e.dataTransfer.files])});
  input.addEventListener('change',()=>{handler([...input.files]);input.value=''});
 }
-function setAudio(files){
+function setAudio(files,save=true){
  const f=files.find(x=>x.type.startsWith('audio/'));if(!f)return;
+ audioFile=f;
  if(audioURL)URL.revokeObjectURL(audioURL);
  audioURL=URL.createObjectURL(f);audio.src=audioURL;$('audioName').textContent=f.name;
- audio.onloadedmetadata=()=>{duration=Math.max(1,audio.duration||30);render()};
- render();
+ audio.onloadedmetadata=()=>{duration=Math.max(1,audio.duration||30,...cuts);render()};
+ render();if(save)saveProject();
 }
-function addImages(files){
+function addImages(files,save=true){
  const accepted=files.filter(f=>f.type.startsWith('image/'));
  accepted.forEach(file=>{
   const url=URL.createObjectURL(file),img=new Image();
-  const item={name:file.name,url,img,focus:{x:.5,y:.5}};
+  const item={file,name:file.name,url,img,focus:{x:.5,y:.5}};
   images.push(item);
-  img.onload=async()=>{render();if(mode==='image'&&item===images[images.length-1]&&!isPlaying){dropPreview=item;paint()}item.focus=await findFocus(img);if(!item.manual)paint()};img.src=url;
+  img.onload=async()=>{if(!images.includes(item))return;render();if(mode==='image'&&item===images[images.length-1]&&!isPlaying){dropPreview=item;paint()}item.focus=await findFocus(img);if(!images.includes(item))return;if(!item.manual)paint();saveProject()};img.src=url;
  });
  $('imageName').textContent=images.length?`${images.length}টি ইমেজ যোগ হয়েছে`:'ইমেজ দিন বা ক্লিক করুন';
- paint();render();
+ paint();render();if(save)saveProject();
 }
 function render(){
  const scale=SCALE, total=Math.max(duration, ...cuts, 1), width=Math.max(900,total*scale+90);
@@ -431,10 +432,41 @@ Promise.all([overlayStore('image'),overlayStore('opacity')]).then(([file,value])
  if(file&&overlayVersion===0)showOverlay(file,false);
  if(!opacityTouched&&typeof value==='number'&&Number.isFinite(value))setOverlayOpacity(Math.max(0,Math.min(100,value)));
 }).catch(overlaySaveError);
-bindDrop($('audioDrop'),audioInput,setAudio);
-bindDrop($('imageDrop'),imageInput,addImages);
+// Project data is stored separately from permanent overlay settings.
+let restoringProject=true, projectQueue=Promise.resolve();
+function projectError(){ $('resetProject').title='Project storage failed'; alert('Project could not be saved or restored. Check browser storage permissions and space.'); }
+function saveProject(){
+ if(restoringProject)return;
+ const state={audio:audioFile,images:images.map(i=>({file:i.file,manual:i.manual,focus:i.focus})),cuts:[...cuts]};
+ projectQueue=projectQueue.catch(()=>{}).then(()=>overlayStore('project',state));
+ projectQueue.catch(projectError);
+}
+async function restoreProject(){
+ try{
+  const state=await overlayStore('project');
+  if(state){
+   cuts=Array.isArray(state.cuts)?state.cuts:[];duration=Math.max(30,...cuts);
+   if(state.audio)setAudio([state.audio],false);
+   for(const record of state.images||[]){if(!record.file)continue;addImages([record.file],false);const item=images[images.length-1];if(item){item.manual=record.manual;item.focus=record.focus||item.focus;}}
+   render();
+  }
+ }catch(e){projectError();}finally{restoringProject=false;$('resetProject').disabled=false;}
+}
+$('resetProject').onclick=async()=>{
+ if(restoringProject)return;
+ if(!confirm('Reset project? Audio, timeline images and cut points will be cleared. Overlay settings will remain.'))return;
+ stopPlayback();endCrop();audio.onloadedmetadata=null;audio.removeAttribute('src');audio.load();
+ if(audioURL)URL.revokeObjectURL(audioURL);audioURL='';audioFile=null;
+ for(const item of images)URL.revokeObjectURL(item.url);
+ images=[];cuts=[];dropPreview=null;duration=30;currentTime=0;
+ $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';$('imageName').textContent='ইমেজ দিন বা ক্লিক করুন';$('cutText').value='';
+ stopTimelineScroll();trackArea.scrollLeft=0;render();saveProject();
+};
+$('resetProject').disabled=true;
+bindDrop($('audioDrop'),audioInput,files=>{if(!restoringProject)setAudio(files);});
+bindDrop($('imageDrop'),imageInput,files=>{if(!restoringProject)addImages(files);});
 const cutDialog=$('cutDialog');
-$('importCuts').addEventListener('click',()=>cutDialog.showModal());
+$('importCuts').addEventListener('click',()=>{if(!restoringProject)cutDialog.showModal();});
 $('cancelCuts').addEventListener('click',()=>cutDialog.close());
 $('cutFile').addEventListener('change',async e=>{
  const file=e.target.files?.[0];if(!file)return;
@@ -468,7 +500,7 @@ $('loadCuts').addEventListener('click',()=>{
  if(!pts.length){alert('ফাইলে কোনো বৈধ কাট পয়েন্ট পাওয়া যায়নি।');return}
  cuts=[...new Set([...cuts,...pts])].sort((a,b)=>a-b);
  duration=Math.max(duration,...cuts);
- cutDialog.close();render();
+ cutDialog.close();render();saveProject();
 });
 // Draggable layout dividers: resize the tools column and timeline height.
 let layoutMode=null;
@@ -489,7 +521,7 @@ window.addEventListener('pointermove',e=>{
 });
 function stopLayout(){layoutMode=null;colResizer.classList.remove('active');rowResizer.classList.remove('active')}
 window.addEventListener('pointerup',stopLayout);window.addEventListener('pointercancel',stopLayout);
-paint();render();
+paint();render();restoreProject();
 })();
 </script>
 </body>
