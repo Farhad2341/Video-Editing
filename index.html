@@ -265,6 +265,7 @@ body.source-selecting .clip-track input[type=range]::-moz-range-thumb{height:26p
 #clipStart{z-index:6!important}#clipEnd{z-index:5!important}
 body.source-selecting #clipEditor{min-height:58px!important}
 
+#backgroundAudioToggle{white-space:nowrap}#backgroundAudioStatus{font-size:10px;color:#929aa6;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -293,7 +294,7 @@ body.source-selecting #clipEditor{min-height:58px!important}
  </div>
  <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
  <section class="timeline">
-  <div class="timeline-head"><button id="playToggle">▶ Play</button><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">কাট পয়েন্ট ফাইল আপলোড</button><button id="deleteLayer" class="secondary" disabled>Delete Layer</button><button id="resetProject" class="secondary" style="margin-left:auto;color:#ffb6b6">↻ Reset</button></div>
+  <div class="timeline-head"><button id="playToggle">▶ Play</button><button id="backgroundAudioToggle" class="secondary" type="button">▶ Background Audio</button><span id="backgroundAudioStatus" class="hint">Audio queue ready</span><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">কাট পয়েন্ট ফাইল আপলোড</button><button id="deleteLayer" class="secondary" disabled>Delete Layer</button><button id="resetProject" class="secondary" style="margin-left:auto;color:#ffb6b6">↻ Reset</button></div>
   <div class="track-area" id="trackArea">
    <div class="ruler" id="ruler"></div>
    <div class="tracks" id="tracks">
@@ -454,7 +455,7 @@ function imageSlot(i){return images[i]?.slot;}
 function assignPendingImages(){const slots=videoBounds().slice(0,-1);for(const im of images){if(im.slot!=null)continue;const slot=slots.find(t=>!videoClips.some(v=>v.slot===t)&&!images.some(x=>x.slot===t));if(slot!==undefined)im.slot=slot;}}
 function selectLayer(item,kind){selectedLayer={item,kind};$('deleteLayer').disabled=false;render();}
 function bindLayer(clip,item,kind){if(selectedLayer?.item===item)clip.classList.add('selected');clip.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.stopPropagation();selectLayer(item,kind);setPlayhead(item.slot);});}
-function deleteSelectedLayer(){if(!selectedLayer||restoringProject||importing)return;const {item,kind}=selectedLayer;stopPlayback();endCrop();if(videoEditing)finishVideoEdit();dropPreview=null;if(kind==='image'){images=images.filter(im=>im!==item);URL.revokeObjectURL(item.url);$('imageName').textContent=images.length?`${images.length} images`:'Upload images';}else{videoClips=videoClips.filter(v=>v!==item);hideVideo();if(!videoClips.some(v=>v.url===item.url)){const el=localVideos.get(item.url);if(el){el.pause();el.removeAttribute('src');el.load();localVideos.delete(item.url);}}}selectedLayer=null;$('deleteLayer').disabled=true;render();saveProject();}
+function deleteSelectedLayer(){if(!selectedLayer||restoringProject||importing)return;const {item,kind}=selectedLayer;stopPlayback();endCrop();if(videoEditing)finishVideoEdit();dropPreview=null;if(kind==='image'){images=images.filter(im=>im!==item);URL.revokeObjectURL(item.url);$('imageName').textContent=images.length?`${images.length} images`:'Upload images';}else{videoClips=videoClips.filter(v=>v!==item);hideVideo();if(!videoClips.some(v=>v.url===item.url)){const el=localVideos.get(item.url);if(el){el.pause();el.removeAttribute('src');el.load();localVideos.delete(item.url);}}}selectedLayer=null;$('deleteLayer').disabled=true;render();saveProject();scheduleBackgroundAudioSync();}
 $('deleteLayer').onclick=deleteSelectedLayer;
 document.addEventListener('keydown',e=>{if(e.key!=='Delete'||e.repeat||['INPUT','TEXTAREA','SELECT'].includes(e.target?.tagName)||e.target?.isContentEditable||document.querySelector('dialog[open]'))return;if(selectedLayer){e.preventDefault();deleteSelectedLayer();}});
 function videoBounds(){return [0,...cuts.filter(x=>x>0&&x<duration).sort((a,b)=>a-b),duration];}
@@ -641,7 +642,7 @@ $('videoLink').addEventListener('input',()=>{clearTimeout(sourceDebounce);clearI
 $('videoLink').addEventListener('paste',()=>{clearTimeout(sourceDebounce);setTimeout(()=>{sourceDuration=0;loadSource();},80);});
 $('confirmVideo').onclick=()=>{if(!sourceDuration||!clipSlot||importing)return;clipLocked=true;clipEndTime=clipStartTime+clipSlotLength;sourcePlayer?.pauseVideo();syncClip(false);$('videoStatus').textContent='Start locked. End marker বামে সরিয়ে ক্লিপ ছোট করুন, তারপর ইমপোর্ট চাপুন।';};
 $('closeVideo').onclick=()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceGeneration++;if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoStatus').textContent='';$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');};
-$('importVideo').onclick=async()=>{if(restoringProject||importing||!clipLocked||!clipSlot)return;const status=$('videoStatus');try{const draft=parseVideo($('videoLink').value);if(!videoDraft||videoDraft.id!==draft.id||!sourceDuration)throw Error('ভিডিও আবার লোড করুন');const start=clipStartTime,end=clipEndTime;if(!(end>start)||end-start>clipSlotLength+.0001)throw Error('Invalid clip range');const slot=clipSlot.t,index=videoBounds().indexOf(slot);if(index<0||imageAtSlot(index)||videoClips.some(v=>v.slot===slot))throw Error('নির্বাচিত Cut Slot আর খালি নেই');if(!confirm('নির্বাচিত ভিডিও অংশটি ডাউনলোড করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;importing=true;$('importVideo').disabled=true;stopPlayback();status.textContent='ভিডিও ডাউনলোড হচ্ছে...';const res=await fetch(API_BASE+'/clip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'https://www.youtube.com/watch?v='+draft.id,start,end})});const data=await res.json();if(!res.ok)throw Error(data.error||'Import failed');if(!data.url)throw Error('Server did not return a video URL');const footageURL=new URL(data.url,API_BASE).href;if(videoBounds().indexOf(slot)<0||imageAtSlot(index)||videoClips.some(v=>v.slot===slot))throw Error('Cut Slot changed during download');videoClips.push({provider:'local',url:footageURL,start,end,slot,zoom:1,offset:0});dropPreview=null;render();setPlayhead(slot);saveProject();status.textContent='Footage added to Cut Slot';clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');}catch(e){status.textContent=e instanceof TypeError?'Python Server সংযোগ পাওয়া যায়নি। Start.bat চালু করুন।':e.message;}finally{importing=false;$('importVideo').disabled=!clipLocked;}};
+$('importVideo').onclick=async()=>{if(restoringProject||importing||!clipLocked||!clipSlot)return;const status=$('videoStatus');try{const draft=parseVideo($('videoLink').value);if(!videoDraft||videoDraft.id!==draft.id||!sourceDuration)throw Error('ভিডিও আবার লোড করুন');const start=clipStartTime,end=clipEndTime;if(!(end>start)||end-start>clipSlotLength+.0001)throw Error('Invalid clip range');const slot=clipSlot.t,index=videoBounds().indexOf(slot);if(index<0||imageAtSlot(index)||videoClips.some(v=>v.slot===slot))throw Error('নির্বাচিত Cut Slot আর খালি নেই');if(!confirm('নির্বাচিত ভিডিও অংশটি ডাউনলোড করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;importing=true;$('importVideo').disabled=true;stopPlayback();status.textContent='ভিডিও ডাউনলোড হচ্ছে...';const res=await fetch(API_BASE+'/clip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'https://www.youtube.com/watch?v='+draft.id,start,end})});const data=await res.json();if(!res.ok)throw Error(data.error||'Import failed');if(!data.url)throw Error('Server did not return a video URL');const footageURL=new URL(data.url,API_BASE).href;if(videoBounds().indexOf(slot)<0||imageAtSlot(index)||videoClips.some(v=>v.slot===slot))throw Error('Cut Slot changed during download');videoClips.push({provider:'local',url:footageURL,start,end,slot,zoom:1,offset:0});dropPreview=null;render();setPlayhead(slot);saveProject();scheduleBackgroundAudioSync();status.textContent='Footage added to Cut Slot';clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');}catch(e){status.textContent=e instanceof TypeError?'Python Server সংযোগ পাওয়া যায়নি। Start.bat চালু করুন।':e.message;}finally{importing=false;$('importVideo').disabled=!clipLocked;}};
 function paint(){
  // Active footage paints first; while seeking, retain the previous frame instead of flashing black.
  if(updateVideo())return;
@@ -764,7 +765,7 @@ function setAudio(files,save=true){
  audioFile=f;
  if(audioURL)URL.revokeObjectURL(audioURL);
  audioURL=URL.createObjectURL(f);audio.src=audioURL;$('audioName').textContent=f.name;
- audio.onloadedmetadata=()=>{duration=Math.max(1,audio.duration||30,...cuts);if(!restoringProject)assignPendingImages();render()};
+ audio.onloadedmetadata=()=>{duration=Math.max(1,audio.duration||30,...cuts);if(!restoringProject)assignPendingImages();render();syncBackgroundAudioQueue(true)};
  render();if(save)saveProject();
 }
 function addImages(files,save=true,record=null){
@@ -776,7 +777,7 @@ function addImages(files,save=true,record=null){
   img.onload=async()=>{if(!images.includes(item))return;render();if(mode==='image'&&item===images[images.length-1]&&!isPlaying){dropPreview=item;paint()}item.focus=await findFocus(img);if(!images.includes(item))return;if(!item.manual)paint();saveProject()};img.src=url;
  });
  $('imageName').textContent=images.length?`${images.length}টি ইমেজ যোগ হয়েছে`:'ইমেজ দিন বা ক্লিক করুন';
- paint();render();if(save)saveProject();
+ paint();render();if(save)saveProject();scheduleBackgroundAudioSync();
 }
 function render(){
  const scale=timelineScale, total=Math.max(duration, ...cuts, 1), width=Math.max(900,total*scale+90);
@@ -854,6 +855,54 @@ audio.addEventListener('pause',()=>{if(isPlaying&&audioURL)stopPlayback()});
 $('playToggle').addEventListener('click',togglePlayback);
 document.addEventListener('keydown',e=>{if(e.code!=='Space'||e.repeat)return;const tag=(e.target?.tagName||'').toLowerCase();if(['input','textarea','select'].includes(tag)||cutDialog.open)return;e.preventDefault();togglePlayback()});
 
+// Background audio queue: the uploaded master audio is segmented by cut points.
+const BG_AUDIO_API=API_BASE;
+let bgAudioEnabled=false, bgAudioUploadPromise=Promise.resolve(), bgAudioSyncTimer=0;
+function backgroundAudioQueue(){
+ const points=[0,...cuts.filter(x=>x>0&&x<duration).sort((a,b)=>a-b),Math.max(duration,1)];
+ const filled=new Set();
+ for(const im of images){if(im.slot!=null)filled.add(Number(im.slot));}
+ for(const v of videoClips){filled.add(Number(v.slot));}
+ const queue=[];
+ for(let i=0;i<points.length-1;i++){
+  const start=points[i],end=points[i+1];
+  if(end>start&&!filled.has(start))queue.push({slot:start,start,end});
+ }
+ return queue;
+}
+async function uploadBackgroundAudioFile(){
+ if(!audioFile)return;
+ const form=new FormData();form.append('audio',audioFile,audioFile.name||'timeline-audio');
+ const response=await fetch(BG_AUDIO_API+'/audio-source',{method:'POST',body:form});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||'Background audio upload failed');
+ return data;
+}
+async function syncBackgroundAudioQueue(uploadFile=false){
+ if(!audioFile){
+  try{await fetch(BG_AUDIO_API+'/audio-queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:false,queue:[],duration:0})});}catch(e){}
+  return;
+ }
+ try{
+  if(uploadFile||!window.__bgAudioSourceReady){
+   await (bgAudioUploadPromise=bgAudioUploadPromise.catch(()=>{}).then(uploadBackgroundAudioFile));
+   window.__bgAudioSourceReady=true;
+  }
+  const queue=backgroundAudioQueue();
+  const response=await fetch(BG_AUDIO_API+'/audio-queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:bgAudioEnabled,queue,duration,audioName:audioFile.name||'Audio'})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'Queue update failed');
+  $('backgroundAudioStatus').textContent=bgAudioEnabled?`Playing queue · ${queue.length} empty slots`:`${queue.length} empty cut points`;
+ }catch(e){$('backgroundAudioStatus').textContent='Background audio: Start Python Server / Extension';console.warn(e);}
+}
+$('backgroundAudioToggle').addEventListener('click',async()=>{
+ if(!audioFile){$('backgroundAudioStatus').textContent='আগে Audio File Upload করুন';return;}
+ bgAudioEnabled=!bgAudioEnabled;
+ $('backgroundAudioToggle').textContent=bgAudioEnabled?'Ⅱ Pause Background Audio':'▶ Background Audio';
+ await syncBackgroundAudioQueue(false);
+});
+function scheduleBackgroundAudioSync(){clearTimeout(bgAudioSyncTimer);bgAudioSyncTimer=setTimeout(()=>syncBackgroundAudioQueue(false),180);}
+
 // Persistent overlay settings: IndexedDB stores the original image blob.
 const overlayDB=new Promise((resolve,reject)=>{
  try{const req=indexedDB.open('TimelineOverlaySettings',1);
@@ -915,7 +964,7 @@ $('resetProject').onclick=async()=>{
  stopPlayback();endCrop();audio.onloadedmetadata=null;audio.removeAttribute('src');audio.load();
  if(audioURL)URL.revokeObjectURL(audioURL);audioURL='';audioFile=null;
  for(const item of images)URL.revokeObjectURL(item.url);
- for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();images=[];selectedLayer=null;$('deleteLayer').disabled=true;cuts=[];videoClips=[];videoDraft=null;hideVideo();dropPreview=null;duration=30;currentTime=0;
+ for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();images=[];selectedLayer=null;$('deleteLayer').disabled=true;cuts=[];videoClips=[];videoDraft=null;hideVideo();dropPreview=null;duration=30;currentTime=0;bgAudioEnabled=false;window.__bgAudioSourceReady=false;syncBackgroundAudioQueue(false);
  $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';$('imageName').textContent='ইমেজ দিন বা ক্লিক করুন';$('cutText').value='';
  stopTimelineScroll();trackArea.scrollLeft=0;render();saveProject();
 };
@@ -958,7 +1007,7 @@ $('loadCuts').addEventListener('click',()=>{
  cuts=[...new Set([...cuts,...pts])].sort((a,b)=>a-b);
  duration=Math.max(duration,...cuts);
  assignPendingImages();
- cutDialog.close();render();saveProject();
+ cutDialog.close();render();saveProject();scheduleBackgroundAudioSync();
 });
 // Layout is intentionally locked: fixed left video panel and fixed right tools.
 // No resize handles or drag handlers are active.
@@ -1108,7 +1157,7 @@ async function pollImportedImages(){
 setInterval(pollImportedImages,900);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollImportedImages();});
 
-paint();render();restoreProject();
+paint();render();restoreProject().then(()=>{if(audioFile)syncBackgroundAudioQueue(true);});
 })();
 </script>
 <style>
