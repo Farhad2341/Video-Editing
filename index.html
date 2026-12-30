@@ -41,6 +41,7 @@ audio{display:none}
 .track-area,.track-area *,.timeline-head,.drop{-webkit-user-select:none;user-select:none;}
 .mode-switch{position:absolute;top:10px;left:10px;z-index:5;display:flex;gap:5px;background:#101712;padding:5px;border-radius:8px}.mode-switch button[aria-pressed="false"]{background:#304638;color:#edf5ee}.speed-control{display:flex;align-items:center;gap:7px;white-space:nowrap}.speed-control input{width:100px}.timeline-head{flex-wrap:wrap}.animated-clip{background:#b5a0ef;border-color:#d8caff}
 .track-area{overscroll-behavior:contain;scrollbar-color:#52765d #0c130e;scrollbar-width:thin;}
+ .overlay-tools{flex:0 0 190px;min-width:0;margin-left:12px;padding:12px;background:#17231c;border:1px solid #304638;border-radius:12px;display:flex;flex-direction:column;gap:12px}.overlay-tools .drop{flex:0 1 auto;min-height:100px}.overlay-tools label{display:flex;flex-direction:column;gap:8px}.overlay-tools input[type=range]{width:100%}.overlay-tools output{color:#a7efb8}.overlay-tools[hidden]{display:none}@media(max-width:700px){.overlay-tools{flex:0 0 auto;margin:8px 0 0;flex-direction:row;align-items:center}.overlay-tools .drop{min-height:45px;flex:1}}
 </style>
 </head>
 <body>
@@ -54,6 +55,12 @@ audio{display:none}
   </aside>
   <div class="v-resizer" id="colResizer" title="ডানে-বামে টেনে সাইজ পরিবর্তন করুন"></div>
   <section class="preview"><div class="mode-switch"><button id="imageMode" aria-pressed="true">Image Mode</button><button id="editMode" aria-pressed="false">Edit Mode</button></div><img id="cropGhost" alt="" draggable="false"><button id="cropDone">✓ Done</button><canvas id="stage" width="1080" height="1350"></canvas></section>
+  <aside class="overlay-tools" id="overlayTools" hidden>
+   <input id="overlayInput" type="file" accept="image/*" hidden>
+   <div class="drop" id="overlayDrop"><strong>Overlay Image</strong><small id="overlayName">Upload image</small></div>
+   <label>Overlay Opacity <output id="overlayValue">100%</output><input id="overlayOpacity" type="range" min="0" max="100" step="1" value="100"></label>
+   <button id="removeOverlay" class="secondary">Remove Image</button>
+  </aside>
  </div>
  <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
  <section class="timeline">
@@ -86,6 +93,7 @@ const SCALE=70;
 const PRESETS=["Right Slide","Left Slide","Top Slide","Bottom Slide","Rotation Zoom","Diagonal Glide","Precision Slide"];
 let dropPreview=null, editItem=null, drag=null;
 let entrySeconds=0.50;
+let overlayImage=null, overlayURL="", overlayOpacity=1, overlayVersion=0;
 let mode="image", speed=6, maxScale=0.87, cornerRadius=5, borderWidth=4;
 const preview=stage.parentElement, ghost=$('cropGhost');
 function activeItem(){return dropPreview || images[cuts.filter(x=>x>0&&currentTime>=x).length];}
@@ -179,6 +187,7 @@ async function findFocus(img){
 }
 function setMode(next){
  endCrop();mode=next;dropPreview=null;
+ $('overlayTools').hidden=mode!=='edit';
  $('imageMode').setAttribute('aria-pressed',String(mode==='image'));
  $('editMode').setAttribute('aria-pressed',String(mode==='edit'));
  render();
@@ -268,10 +277,17 @@ function paint(){
    // Yellow multiply overlay: background only, beneath the foreground image.
    ctx.save();
    ctx.globalCompositeOperation='multiply';
-   ctx.globalAlpha=0.45;
+   ctx.globalAlpha=1;
    ctx.fillStyle='#FFD700';
    ctx.fillRect(0,0,stage.width,stage.height);
    ctx.restore();
+   // Independent uploaded image, above the yellow background and below foreground.
+   if(overlayImage && overlayImage.naturalWidth){
+    const ow=overlayImage.naturalWidth,oh=overlayImage.naturalHeight;
+    const os=Math.max(stage.width/ow,stage.height/oh);
+    ctx.save();ctx.globalCompositeOperation='source-over';ctx.globalAlpha=overlayOpacity;
+    ctx.drawImage(overlayImage,(stage.width-ow*os)/2,(stage.height-oh*os)/2,ow*os,oh*os);ctx.restore();
+   }
     // Original slide paths with a short, smooth deceleration; zoom continues throughout.
     let dx=0,dy=0,opacity=1;
     const entryDuration=Math.min(entrySeconds,layerDuration*.25);
@@ -395,6 +411,14 @@ audio.addEventListener('pause',()=>{if(isPlaying&&audioURL)stopPlayback()});
 $('playToggle').addEventListener('click',togglePlayback);
 document.addEventListener('keydown',e=>{if(e.code!=='Space'||e.repeat)return;const tag=(e.target?.tagName||'').toLowerCase();if(['input','textarea','select'].includes(tag)||cutDialog.open)return;e.preventDefault();togglePlayback()});
 
+bindDrop($('overlayDrop'),$('overlayInput'),files=>{
+ const file=files.find(f=>f.type.startsWith('image/'));if(!file)return;
+ const version=++overlayVersion,url=URL.createObjectURL(file),img=new Image();
+ img.onload=()=>{if(version!==overlayVersion){URL.revokeObjectURL(url);return;}if(overlayURL)URL.revokeObjectURL(overlayURL);overlayURL=url;overlayImage=img;$('overlayName').textContent=file.name;paint();};
+ img.onerror=()=>{URL.revokeObjectURL(url);if(version===overlayVersion)alert('Unable to load overlay image.');};img.src=url;
+});
+$('overlayOpacity').oninput=()=>{overlayOpacity=Number($('overlayOpacity').value)/100;$('overlayValue').textContent=$('overlayOpacity').value+'%';paint();};
+$('removeOverlay').onclick=()=>{overlayVersion++;if(overlayURL)URL.revokeObjectURL(overlayURL);overlayURL='';overlayImage=null;$('overlayName').textContent='Upload image';paint();};
 bindDrop($('audioDrop'),audioInput,setAudio);
 bindDrop($('imageDrop'),imageInput,addImages);
 const cutDialog=$('cutDialog');
