@@ -525,48 +525,46 @@ function renderClipControls(){
  $('clipSelectedRange').style.left=left+'%';$('clipSelectedRange').style.width=Math.max(0,right-left)+'%';
  $('clipEditor').classList.toggle('locked',clipLocked);drawClipRuler();
 }
-function syncClip(seek=true){if(!sourceDuration)return;const maxStart=Math.max(0,sourceDuration-clipSlotLength);clipStartTime=Math.max(0,Math.min(maxStart,clipStartTime));if(!clipLocked)clipEndTime=Math.min(sourceDuration,clipStartTime+clipSlotLength);else clipEndTime=Math.max(clipStartTime+0.033,Math.min(clipStartTime+clipSlotLength,clipEndTime));renderClipControls();$('confirmVideo').disabled=importing||clipLocked||!clipSlot||clipSlotLength<=0;$('importVideo').disabled=importing||!clipLocked||clipEndTime<=clipStartTime;$('confirmVideo').style.display=clipLocked?'none':'block';$('importVideo').style.display=clipLocked?'block':'none';if(seek&&sourcePlayer?.seekTo)sourcePlayer.seekTo(clipStartTime,true);}
-function resetClipEditor(){clipLocked=false;clipSlot=null;clipSlotLength=0;clipStartTime=0;clipEndTime=0;clipZoomFactor=1;clipViewCenter=null;$('clipEditor').classList.remove('locked');$('confirmVideo').style.display='block';$('importVideo').style.display='none';$('confirmVideo').disabled=true;$('importVideo').disabled=true;}
+function syncClip(seek=true){if(!sourceDuration)return;const maxStart=Math.max(0,sourceDuration-clipSlotLength);clipStartTime=Math.max(0,Math.min(maxStart,clipStartTime));if(!clipLocked)clipEndTime=Math.min(sourceDuration,clipStartTime+clipSlotLength);else clipEndTime=Math.max(clipStartTime+0.033,Math.min(clipStartTime+clipSlotLength,clipEndTime));renderClipControls();$('confirmVideo').disabled=importing||(!clipLocked&&(!clipSlot||clipSlotLength<=0))||(clipLocked&&clipEndTime<=clipStartTime);$('confirmVideo').textContent=clipLocked?'ইমপোর্ট':'Confirm Selection';$('confirmVideo').style.display='block';$('importVideo').disabled=true;$('importVideo').style.display='none';if(seek&&sourcePlayer?.seekTo)sourcePlayer.seekTo(clipStartTime,true);}
+function resetClipEditor(){clipLocked=false;clipSlot=null;clipSlotLength=0;clipStartTime=0;clipEndTime=0;clipZoomFactor=1;clipViewCenter=null;$('clipEditor').classList.remove('locked');$('confirmVideo').textContent='Confirm Selection';$('confirmVideo').style.display='block';$('importVideo').style.display='none';$('confirmVideo').disabled=true;$('importVideo').disabled=true;}
 $('clipStart').addEventListener('input',()=>{if(clipLocked)return;clipStartTime=Number($('clipStart').value);clipEndTime=clipStartTime+clipSlotLength;syncClip(true);});
 $('clipEnd').addEventListener('input',()=>{if(!clipLocked)return;clipEndTime=Math.max(clipStartTime+0.033,Math.min(clipStartTime+clipSlotLength,Number($('clipEnd').value)));renderClipControls();$('importVideo').disabled=importing||clipEndTime<=clipStartTime;});
 // Hold Alt and use the mouse wheel over the ruler/clip bar to zoom smoothly.
 function zoomClipAtPointer(e){if(!sourceDuration)return;e.preventDefault();const rect=$('clipRuler').getBoundingClientRect();const x=Math.max(0,Math.min(1,(e.clientX-rect.left)/Math.max(1,rect.width)));const view=clipView(),oldSpan=view.b-view.a,anchor=view.a+x*oldSpan;const direction=e.deltaY<0?1:-1;const factor=direction>0?1.12:1/1.12;const nextZoom=Math.max(1,Math.min(10,clipZoomFactor*factor));if(Math.abs(nextZoom-clipZoomFactor)<1e-8)return;const nextSpan=sourceDuration/nextZoom;clipZoomFactor=nextZoom;clipViewCenter=anchor+(0.5-x)*nextSpan;renderClipControls();}
-// Balanced, smooth horizontal pan: ordinary wheel pans gently; Alt+wheel zooms.
-let clipPanFrame=0,clipPanTarget=null;
-function animateClipPan(){
- if(clipPanTarget===null||!sourceDuration){clipPanFrame=0;return;}
- const view=clipView(),current=(view.a+view.b)/2;
- const next=current+(clipPanTarget-current)*0.22;
- const span=view.b-view.a;
- clipViewCenter=Math.max(span/2,Math.min(sourceDuration-span/2,next));
- renderClipControls();
- if(Math.abs(clipPanTarget-clipViewCenter)<Math.max(0.001,span*0.0005)){
-  clipViewCenter=Math.max(span/2,Math.min(sourceDuration-span/2,clipPanTarget));
-  clipPanTarget=null;clipPanFrame=0;renderClipControls();return;
- }
- clipPanFrame=requestAnimationFrame(animateClipPan);
-}
-for(const el of [$('clipRuler'),$('clipTrack')])el.addEventListener('wheel',e=>{
+let panFrame=0,panTargetCenter=null;
+function animateClipPan(){panFrame=0;if(panTargetCenter===null||!sourceDuration)return;const view=clipView(),current=(view.a+view.b)/2,diff=panTargetCenter-current;if(Math.abs(diff)<0.002){clipViewCenter=panTargetCenter;panTargetCenter=null;renderClipControls();return;}clipViewCenter=current+diff*0.18;renderClipControls();panFrame=requestAnimationFrame(animateClipPan);}
+$('clipEditor').addEventListener('wheel',e=>{
  e.preventDefault();
+ if(e.altKey){zoomClipAtPointer(e);return;}
  if(!sourceDuration||clipZoomFactor<=0)return;
- if(e.altKey){clipPanTarget=null;if(clipPanFrame){cancelAnimationFrame(clipPanFrame);clipPanFrame=0;}zoomClipAtPointer(e);return;}
  const view=clipView(),span=view.b-view.a;
- let raw=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
- if(e.deltaMode===1)raw*=16;else if(e.deltaMode===2)raw*=Math.max(1,el.clientHeight);
- // A standard wheel notch moves only a small fraction of the visible range.
- raw=Math.max(-120,Math.min(120,raw));
- const shift=(raw/Math.max(1,el.clientWidth))*span*0.20;
- const current=clipPanTarget===null?(view.a+view.b)/2:clipPanTarget;
- clipPanTarget=Math.max(span/2,Math.min(sourceDuration-span/2,current+shift));
- if(!clipPanFrame)clipPanFrame=requestAnimationFrame(animateClipPan);
+ const raw=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
+ const unit=e.deltaMode===1?16:e.deltaMode===2?$('clipEditor').clientHeight:1;
+ const normalized=Math.max(-240,Math.min(240,raw*unit));
+ const currentCenter=(view.a+view.b)/2;
+ const base=panTargetCenter===null?currentCenter:panTargetCenter;
+ const shift=(normalized/100)*span*0.10;
+ panTargetCenter=Math.max(span/2,Math.min(sourceDuration-span/2,base+shift));
+ if(!panFrame)panFrame=requestAnimationFrame(animateClipPan);
 },{passive:false});
 // Frame-step selection: one arrow press moves the active pin by 1/30 second.
 document.addEventListener('keydown',e=>{if(!document.body.classList.contains('source-selecting')||!sourceDuration)return;if(e.altKey||e.ctrlKey||e.metaKey)return;const tag=(e.target?.tagName||'').toUpperCase();if(tag==='INPUT'&&e.target!==$('clipStart')&&e.target!==$('clipEnd'))return;if(tag==='TEXTAREA'||e.target?.isContentEditable)return;if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();const delta=e.key==='ArrowRight'?1/30:-1/30;if(clipLocked){clipEndTime=Math.max(clipStartTime+1/30,Math.min(clipStartTime+clipSlotLength,clipEndTime+delta));renderClipControls();$('importVideo').disabled=importing||clipEndTime<=clipStartTime;}else{clipStartTime=Math.max(0,Math.min(Math.max(0,sourceDuration-clipSlotLength),clipStartTime+delta));clipEndTime=clipStartTime+clipSlotLength;syncClip(true);}});
+
+// Space toggles the source preview while the source-selection workspace is active.
+document.addEventListener('keydown',e=>{
+ if(e.code!=='Space'||e.repeat||!document.body.classList.contains('source-selecting')||!sourcePlayer)return;
+ const target=e.target;
+ const inSourceArea=target===$('clipStart')||target===$('clipEnd')||$('clipEditor').contains(target)||$('clipRuler').contains(target)||$('clipTrack').contains(target)||$('sourcePreview').contains(target);
+ if(!inSourceArea)return;
+ e.preventDefault();e.stopPropagation();
+ const state=sourcePlayer.getPlayerState();
+ if(state===1)sourcePlayer.pauseVideo();else sourcePlayer.playVideo();
+},true);
 window.addEventListener('resize',()=>{if(sourceDuration)renderClipControls();});
 async function loadSource(){const generation=++sourceGeneration;clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceDuration=0;videoDraft=null;resetClipEditor();if(sourcePlayer){sourcePlayer.destroy();sourcePlayer=null;}$('sourcePreview').replaceChildren();$('videoStatus').textContent='ভিডিও লোড হচ্ছে...';try{const draft=parseVideo($('videoLink').value);if(draft.provider!=='youtube')throw Error('Use a YouTube link');await ytReady;if(generation!==sourceGeneration)return;videoDraft=draft;document.body.classList.add('source-selecting');const host=document.createElement('div');$('sourcePreview').append(host);sourcePlayer=new YT.Player(host,{width:'100%',height:'100%',videoId:draft.id,playerVars:{playsinline:1,origin:location.origin,autoplay:0,controls:1,disablekb:0,fs:0,modestbranding:1,rel:0,iv_load_policy:3},events:{onReady:()=>{if(generation!==sourceGeneration)return;let tries=0;sourceTimer=setInterval(()=>{if(generation!==sourceGeneration)return;const d=sourcePlayer.getDuration();if(d>0){clearInterval(sourceTimer);sourceDuration=d;clipSlot=chooseClipSlot();if(!clipSlot){$('videoStatus').textContent='কোনো খালি Cut Slot নেই';return;}clipSlotLength=clipSlot.end-clipSlot.t;clipStartTime=0;clipEndTime=clipSlotLength;clipZoomFactor=1;sourcePlayer.pauseVideo();syncClip(false);$('videoStatus').textContent=`খালি Cut Slot: ${clipSlot.t.toFixed(3)}s – ${clipSlot.end.toFixed(3)}s`;sourceObservedTime=sourcePlayer.getCurrentTime();sourcePlaybackTimer=setInterval(()=>{if(!sourcePlayer||clipLocked)return;const state=sourcePlayer.getPlayerState(),t=sourcePlayer.getCurrentTime();if(state===1){sourceObservedTime=t;clipStartTime=Math.max(0,Math.min(Math.max(0,sourceDuration-clipSlotLength),t));clipEndTime=clipStartTime+clipSlotLength;renderClipControls();positionConfirmAtPin();}else if(state===2&&Math.abs(t-sourceObservedTime)>0.08){sourceObservedTime=t;clipStartTime=Math.max(0,Math.min(Math.max(0,sourceDuration-clipSlotLength),t));clipEndTime=clipStartTime+clipSlotLength;keepClipTimeVisible(clipStartTime);syncClip(false);positionConfirmAtPin();}},80);}else if(++tries>80){clearInterval(sourceTimer);$('videoStatus').textContent='ভিডিওর দৈর্ঘ্য পাওয়া যায়নি।';}},250);},onError:()=>{if(generation===sourceGeneration){clearInterval(sourceTimer);$('videoStatus').textContent='YouTube preview unavailable or embedding disabled.';}}}});}catch(e){if(generation===sourceGeneration)$('videoStatus').textContent=e.message;}}
 $('videoLink').addEventListener('input',()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceDuration=0;resetClipEditor();sourceDebounce=setTimeout(loadSource,450);});
 $('videoLink').addEventListener('paste',()=>{clearTimeout(sourceDebounce);setTimeout(()=>{sourceDuration=0;loadSource();},80);});
-$('confirmVideo').onclick=()=>{if(!sourceDuration||!clipSlot||importing)return;clipLocked=true;clipEndTime=clipStartTime+clipSlotLength;sourcePlayer?.pauseVideo();syncClip(false);$('videoStatus').textContent='Start locked. End marker বামে সরিয়ে ক্লিপ ছোট করুন, তারপর ইমপোর্ট চাপুন।';};
+$('confirmVideo').onclick=()=>{if(!sourceDuration||!clipSlot||importing)return;if(clipLocked){$('importVideo').click();return;}clipLocked=true;clipEndTime=clipStartTime+clipSlotLength;sourcePlayer?.pauseVideo();syncClip(false);$('videoStatus').textContent='Start locked. End marker বামে সরিয়ে ক্লিপ ছোট করুন, তারপর ইমপোর্ট চাপুন।';};
 $('closeVideo').onclick=()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceGeneration++;if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoStatus').textContent='';$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');};
 $('importVideo').onclick=async()=>{if(restoringProject||importing||!clipLocked||!clipSlot)return;const status=$('videoStatus');try{const draft=parseVideo($('videoLink').value);if(!videoDraft||videoDraft.id!==draft.id||!sourceDuration)throw Error('ভিডিও আবার লোড করুন');const start=clipStartTime,end=clipEndTime;if(!(end>start)||end-start>clipSlotLength+.0001)throw Error('Invalid clip range');const slot=clipSlot.t,index=videoBounds().indexOf(slot);if(index<0||imageAtSlot(index)||videoClips.some(v=>v.slot===slot))throw Error('নির্বাচিত Cut Slot আর খালি নেই');if(!confirm('নির্বাচিত ভিডিও অংশটি ডাউনলোড করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;importing=true;$('importVideo').disabled=true;stopPlayback();status.textContent='ভিডিও ডাউনলোড হচ্ছে...';const res=await fetch(API_BASE+'/clip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'https://www.youtube.com/watch?v='+draft.id,start,end})});const data=await res.json();if(!res.ok)throw Error(data.error||'Import failed');if(!data.url)throw Error('Server did not return a video URL');const footageURL=new URL(data.url,API_BASE).href;if(videoBounds().indexOf(slot)<0||imageAtSlot(index)||videoClips.some(v=>v.slot===slot))throw Error('Cut Slot changed during download');videoClips.push({provider:'local',url:footageURL,start,end,slot,zoom:1,offset:0});dropPreview=null;render();setPlayhead(slot);saveProject();status.textContent='Footage added to Cut Slot';clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');}catch(e){status.textContent=e instanceof TypeError?'Python Server সংযোগ পাওয়া যায়নি। Start.bat চালু করুন।':e.message;}finally{importing=false;$('importVideo').disabled=!clipLocked;}};
 function paint(){
@@ -763,7 +761,7 @@ audio.addEventListener('timeupdate',()=>{if(!isPlaying&&!draggingPlayhead&&!edit
 audio.addEventListener('ended',()=>stopPlayback());
 audio.addEventListener('pause',()=>{if(isPlaying&&audioURL)stopPlayback()});
 $('playToggle').addEventListener('click',togglePlayback);
-document.addEventListener('keydown',e=>{if(e.code!=='Space'||e.repeat)return;const tag=(e.target?.tagName||'').toLowerCase();if(['input','textarea','select'].includes(tag)||cutDialog.open)return;e.preventDefault();togglePlayback()});
+document.addEventListener('keydown',e=>{if(e.code!=='Space'||e.repeat)return;if(document.body.classList.contains('source-selecting'))return;const tag=(e.target?.tagName||'').toLowerCase();if(['input','textarea','select'].includes(tag)||cutDialog.open)return;e.preventDefault();togglePlayback()});
 
 // Persistent overlay settings: IndexedDB stores the original image blob.
 const overlayDB=new Promise((resolve,reject)=>{
@@ -915,7 +913,7 @@ renderClipControls=function(){oldRenderClipControls();positionConfirmAtPin();};
 const oldResetClipEditor=resetClipEditor;
 resetClipEditor=function(){oldResetClipEditor();$('confirmVideo').style.visibility='visible';$('confirmVideo').style.display='none';};
 const oldConfirmHandler=$('confirmVideo').onclick;
-$('confirmVideo').onclick=function(){if(oldConfirmHandler)oldConfirmHandler();$('confirmVideo').style.display='none';};
+$('confirmVideo').onclick=function(){if(oldConfirmHandler)oldConfirmHandler();if(clipLocked){$('confirmVideo').textContent='ইমপোর্ট';$('confirmVideo').style.display='block';}else positionConfirmAtPin();};
 $('clipStart').addEventListener('lostpointercapture',()=>{setTimeout(()=>{if(!clipLocked){$('confirmVideo').style.visibility='visible';positionConfirmAtPin();}},50);});
 
 paint();render();restoreProject();
@@ -972,4 +970,9 @@ paint();render();restoreProject();
 #clipRuler .tick-label{
   color:rgba(235,239,244,.72)!important;
 }
+</style>
+
+<style>
+#confirmVideo.confirm-compact{display:block!important}
+#importVideo{display:none!important}
 </style>
