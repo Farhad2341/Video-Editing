@@ -229,10 +229,10 @@ function paint(){
    const zoomProgress=zoomDuration>0?Math.max(0,Math.min(1,(elapsed-slideDuration)/zoomDuration)):1;
    const startScale=Math.max(0.05,maxScale-(speed/100)*zoomDuration);
    const fifth=imageIndex===4;
-    const introDuration=Math.min(1,layerDuration);
+    const introDuration=Math.min(0.8,layerDuration*0.5);
     const introProgress=introDuration>0?Math.min(1,elapsed/introDuration):1;
     const introStart=Math.max(.01,startScale-.10);
-    const introEnd=Math.min(maxScale,startScale+.20);
+    const introEnd=Math.min(maxScale,startScale+.10);
     const tailProgress=layerDuration>introDuration?Math.max(0,Math.min(1,(elapsed-introDuration)/(layerDuration-introDuration))):1;
     const z=fifth?(elapsed<introDuration?introStart+(introEnd-introStart)*introProgress:introEnd+(maxScale-introEnd)*tailProgress):Math.min(maxScale,startScale+(maxScale-startScale)*zoomProgress);
     const rotation=fifth?(-10*(1-progress))*Math.PI/180:0;
