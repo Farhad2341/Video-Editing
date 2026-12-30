@@ -1,1 +1,212 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Image & Audio Timeline</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#101712;color:#edf5ee;font:14px Arial,sans-serif}
+.app{height:100vh;display:flex;flex-direction:column;padding:14px;gap:12px}
+.top{display:flex;gap:0;flex:1;min-height:210px;min-width:0}
+.preview{flex:1;min-width:180px;background:#17231c;border:1px solid #304638;border-radius:12px;display:flex;align-items:center;justify-content:center;padding:12px}
+canvas#stage{height:100%;max-width:100%;aspect-ratio:4/5;background:#050805;border:1px solid #385442;border-radius:6px;object-fit:contain}
+.tools{width:245px;min-width:180px;flex:0 0 245px;display:flex;flex-direction:column;gap:12px;padding-left:12px}
+.v-resizer{width:8px;flex:0 0 8px;cursor:col-resize;position:relative;user-select:none;background:#23352a;margin:0 4px;border-radius:4px}.v-resizer:hover,.v-resizer.active{background:#65d681}.h-resizer{height:9px;flex:0 0 9px;cursor:row-resize;display:flex;align-items:center;justify-content:center;user-select:none}.h-resizer:after{content:"";width:48px;height:3px;border-radius:3px;background:#385241}.h-resizer:hover:after,.h-resizer.active:after{background:#65d681;width:72px}.drop{flex:1;min-height:130px;border:2px dashed #52765d;border-radius:12px;background:#17231c;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px;cursor:pointer}
+.drop strong{font-size:15px;color:#a7efb8}.drop small{color:#aab9ad;margin-top:8px;overflow-wrap:anywhere}
+.drop.over{background:#203b29;border-color:#8af2a4}
+.timeline{height:260px;flex:0 0 var(--timeline-h,260px);background:#17231c;border:1px solid #304638;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.timeline-head{display:flex;align-items:center;justify-content:flex-start;gap:10px}
+.time-display{background:#0c130e;border:1px solid #385442;color:#a7efb8;border-radius:7px;padding:8px 12px;font: bold 14px monospace;min-width:112px;text-align:center;letter-spacing:.4px}
+button{background:#77df91;color:#102016;border:0;border-radius:7px;padding:9px 13px;font-weight:700;cursor:pointer}.secondary{background:#304638;color:#edf5ee}
+.track-area{position:relative;flex:1;min-height:0;overflow:auto;background:#0c130e;border:1px solid #385442;border-radius:8px}
+.ruler{height:25px;border-bottom:1px solid #344a39;color:#a9b9ac;font:11px monospace;position:relative}
+.tracks{position:relative;min-width:100%;height:175px}
+.track{height:82px;border-bottom:1px solid #263a2c;position:relative}
+.track-label{position:absolute;left:7px;top:5px;color:#809787;font-size:11px;z-index:2;pointer-events:none}
+.clip{position:absolute;top:23px;height:48px;border-radius:5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:6px;color:#102016;font-size:11px;font-weight:bold;background:#8cdaa0;border:1px solid #b4f3c1}
+.audio-clip{background:#527dca;color:white;border-color:#8eaff0}
+.marker{position:absolute;top:0;bottom:0;width:2px;background:#ffcf4a;z-index:4}
+.marker:before{content:"";position:absolute;top:0;left:-4px;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid #ffcf4a}
+.playhead{position:absolute;top:0;bottom:0;left:0;width:2px;background:#ff5252;z-index:8;pointer-events:none}.playhead-grip{position:absolute;top:0;left:-7px;width:16px;height:18px;background:#ff5252;clip-path:polygon(0 0,100% 0,100% 65%,50% 100%,0 65%);cursor:ew-resize;pointer-events:auto;touch-action:none}.playhead-time{position:absolute;top:20px;left:5px;background:#ff5252;color:#180707;border-radius:3px;padding:2px 5px;font:11px monospace;white-space:nowrap;pointer-events:none}
+.hint{font-size:11px;color:#91a394}
+audio{display:none}
+@media(max-width:700px){.v-resizer,.h-resizer{display:none}.top{flex-direction:column}.tools{width:100%;flex-direction:row}.drop{min-height:95px}.timeline{height:230px;flex-basis:230px}}
+</style>
+</head>
+<body>
+<div class="app">
+ <div class="top">
+  <section class="preview"><canvas id="stage" width="1080" height="1350"></canvas></section>
+  <div class="v-resizer" id="colResizer" title="ডানে-বামে টেনে সাইজ পরিবর্তন করুন"></div><aside class="tools" id="tools">
+   <input id="audioInput" type="file" accept="audio/*" hidden>
+   <div class="drop" id="audioDrop"><strong>অডিও ফাইল আপলোড</strong><small id="audioName">এখানে অডিও দিন বা ক্লিক করুন</small></div>
+   <input id="imageInput" type="file" accept="image/*" multiple hidden>
+   <div class="drop" id="imageDrop"><strong>ইমেজ ড্রপ বক্স</strong><small id="imageName">ইমেজ দিন বা ক্লিক করুন</small></div>
+  </aside>
+ </div>
+ <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
+ <section class="timeline">
+  <div class="timeline-head"><button id="playToggle">▶ Play</button><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">কাট পয়েন্ট ফাইল আপলোড</button></div>
+  <div class="track-area" id="trackArea">
+   <div class="ruler" id="ruler"></div>
+   <div class="tracks" id="tracks">
+    <div class="track" id="imageTrack"><span class="track-label">IMAGE</span></div>
+    <div class="track" id="audioTrack"><span class="track-label">AUDIO</span></div>
+   </div>
+   <div class="playhead" id="playhead"><div class="playhead-grip" id="playheadGrip" title="টাইমলাইনে টেনে সময় পরিবর্তন করুন"></div><div class="playhead-time" id="playheadTime">0.00s</div></div>
+  </div>
+  <div class="hint">লাল কার্সারটি টেনে বা টাইমলাইনে ক্লিক করে যেকোনো সময়ে যান।</div>
+ </section>
+ <dialog id="cutDialog" style="width:min(560px,92vw);background:#17231c;color:#edf5ee;border:1px solid #52765d;border-radius:12px;padding:18px">
+  <h3 style="margin:0 0 10px;color:#a7efb8">কাট পয়েন্ট ইমপোর্ট</h3>
+  <p style="color:#b8c8ba;font-size:12px">সেকেন্ড (1.80, 4.35), টাইমকোড (00;00;01;15 বা 00:00:02:15), CSV বা TXT ফাইল আপলোড করুন অথবা নিচে পেস্ট করুন।</p>
+  <textarea id="cutText" style="width:100%;height:120px;background:#0c130e;color:white;border:1px solid #52765d;border-radius:7px;padding:9px" placeholder="1.80&#10;4.35&#10;00;00;08;10"></textarea>
+  <p style="display:flex;align-items:center;gap:8px"><label>FPS <select id="cutFps"><option>30</option><option>24</option><option>25</option><option>60</option></select></label><input id="cutFile" type="file" accept=".csv,.txt,.srt,.edl"></p>
+  <div style="display:flex;justify-content:flex-end;gap:8px"><button class="secondary" id="cancelCuts">বাতিল</button><button id="loadCuts">পয়েন্ট যোগ করুন</button></div>
+ </dialog>
+ <audio id="audio" controls></audio>
+</div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id), stage=$('stage'),ctx=stage.getContext('2d');
+const audio=$('audio'),audioInput=$('audioInput'),imageInput=$('imageInput');
+let audioURL='',images=[],cuts=[],duration=30,currentTime=0,isPlaying=false,rafId=0,lastFrame=0;
+const SCALE=70;
+function formatClock(t){const ms=Math.floor(Math.max(0,t)*1000);const hh=Math.floor(ms/3600000),mm=Math.floor(ms/60000)%60,ss=Math.floor(ms/1000)%60,mmm=ms%1000;return [String(hh).padStart(2,'0'),String(mm).padStart(2,'0'),String(ss).padStart(2,'0')].join(':')+'.'+String(mmm).padStart(3,'0')}
+function setPlayhead(t,syncAudio=true){currentTime=Math.max(0,Math.min(duration||30,t));$('playhead').style.left=(currentTime*SCALE)+'px';$('playheadTime').textContent=currentTime.toFixed(2)+'s';$('playClock').textContent=formatClock(currentTime);paint();if(syncAudio&&audioURL){try{if(Math.abs(audio.currentTime-currentTime)>0.08)audio.currentTime=currentTime}catch(e){}}}
+function updatePlayButton(){$('playToggle').textContent=isPlaying?'⏸ Pause':'▶ Play'}
+function stopPlayback(){isPlaying=false;if(rafId)cancelAnimationFrame(rafId);rafId=0;if(audioURL&&!audio.paused)audio.pause();updatePlayButton()}
+function playbackFrame(now){if(!isPlaying)return;if(!audioURL){if(lastFrame)currentTime+=(now-lastFrame)/1000;lastFrame=now;setPlayhead(currentTime,false);if(currentTime>=duration){stopPlayback();return}}rafId=requestAnimationFrame(playbackFrame)}
+function togglePlayback(){if(isPlaying){stopPlayback();return}if(currentTime>=duration)setPlayhead(0);isPlaying=true;updatePlayButton();if(audioURL){audio.currentTime=currentTime;audio.play().catch(()=>stopPlayback())}else{lastFrame=0;rafId=requestAnimationFrame(playbackFrame)}}
+function paint(){
+ ctx.fillStyle='#050805';ctx.fillRect(0,0,stage.width,stage.height);
+ const sortedCuts=[...cuts].filter(x=>x>0).sort((a,b)=>a-b);
+ let imageIndex=0;
+ for(const cut of sortedCuts){if(currentTime>=cut)imageIndex++;else break;}
+ const item=images[imageIndex];
+ if(item&&item.img.complete){
+  const scale=Math.min(stage.width/item.img.width,stage.height/item.img.height);
+  const w=item.img.width*scale,h=item.img.height*scale;
+  ctx.drawImage(item.img,(stage.width-w)/2,(stage.height-h)/2,w,h);
+ }
+}
+function bindDrop(box,input,handler){
+ box.addEventListener('click',()=>input.click());
+ box.addEventListener('dragover',e=>{e.preventDefault();box.classList.add('over')});
+ box.addEventListener('dragleave',()=>box.classList.remove('over'));
+ box.addEventListener('drop',e=>{e.preventDefault();box.classList.remove('over');handler([...e.dataTransfer.files])});
+ input.addEventListener('change',()=>{handler([...input.files]);input.value=''});
+}
+function setAudio(files){
+ const f=files.find(x=>x.type.startsWith('audio/'));if(!f)return;
+ if(audioURL)URL.revokeObjectURL(audioURL);
+ audioURL=URL.createObjectURL(f);audio.src=audioURL;$('audioName').textContent=f.name;
+ audio.onloadedmetadata=()=>{duration=Math.max(1,audio.duration||30);render()};
+ render();
+}
+function addImages(files){
+ const accepted=files.filter(f=>f.type.startsWith('image/'));
+ accepted.forEach(file=>{
+  const url=URL.createObjectURL(file),img=new Image();
+  img.onload=()=>{paint();render()};img.src=url;
+  images.push({name:file.name,url,img});
+ });
+ $('imageName').textContent=images.length?`${images.length}টি ইমেজ যোগ হয়েছে`:'ইমেজ দিন বা ক্লিক করুন';
+ paint();render();
+}
+function render(){
+ const scale=SCALE, total=Math.max(duration, ...cuts, 1), width=Math.max(900,total*scale);
+ $('tracks').style.width=width+'px';$('ruler').style.width=width+'px';
+ $('ruler').innerHTML='';
+ for(let t=0;t<=total;t+=5){const tick=document.createElement('span');tick.textContent=t+'s';tick.style.position='absolute';tick.style.left=(t*scale+6)+'px';tick.style.top='6px';$('ruler').append(tick)}
+ $('imageTrack').querySelectorAll('.clip,.marker').forEach(x=>x.remove());
+ $('audioTrack').querySelectorAll('.clip,.marker').forEach(x=>x.remove());
+ const points=[0,...cuts.filter(x=>x>0&&x<total).sort((a,b)=>a-b),total];
+ images.forEach((im,i)=>{
+  const start=points[i]??total,end=points[i+1]??total;
+  if(start>=total)return;
+  const clip=document.createElement('div');clip.className='clip';clip.style.left=(start*scale)+'px';clip.style.width=Math.max(24,(end-start)*scale-3)+'px';clip.textContent=im.name;$('imageTrack').append(clip);
+ });
+ if(audioURL){const clip=document.createElement('div');clip.className='clip audio-clip';clip.style.left='0px';clip.style.width=(duration*scale)+'px';clip.textContent='Audio: '+$('audioName').textContent;$('audioTrack').append(clip)}
+ cuts.forEach(t=>{for(const track of [$('imageTrack'),$('audioTrack')]){const m=document.createElement('div');m.className='marker';m.style.left=(t*scale)+'px';track.append(m)}});
+ setPlayhead(currentTime);
+}
 
+// Timeline playhead: drag the red handle or click anywhere on the timeline.
+const trackArea=$('trackArea'),playheadGrip=$('playheadGrip');
+function timeFromPointer(e){const r=trackArea.getBoundingClientRect();return Math.max(0,(e.clientX-r.left+trackArea.scrollLeft)/SCALE)}
+let draggingPlayhead=false;
+playheadGrip.addEventListener('pointerdown',e=>{draggingPlayhead=true;playheadGrip.setPointerCapture(e.pointerId);e.preventDefault();e.stopPropagation();setPlayhead(timeFromPointer(e))});
+playheadGrip.addEventListener('pointermove',e=>{if(draggingPlayhead)setPlayhead(timeFromPointer(e))});
+playheadGrip.addEventListener('pointerup',()=>{draggingPlayhead=false});
+playheadGrip.addEventListener('pointercancel',()=>{draggingPlayhead=false});
+trackArea.addEventListener('pointerdown',e=>{if(e.target===playheadGrip)return;setPlayhead(timeFromPointer(e))});
+audio.addEventListener('timeupdate',()=>{if(!draggingPlayhead)setPlayhead(audio.currentTime,false)});
+audio.addEventListener('ended',()=>stopPlayback());
+audio.addEventListener('pause',()=>{if(isPlaying&&audioURL)stopPlayback()});
+$('playToggle').addEventListener('click',togglePlayback);
+document.addEventListener('keydown',e=>{if(e.code!=='Space'||e.repeat)return;const tag=(e.target?.tagName||'').toLowerCase();if(['input','textarea','select'].includes(tag)||cutDialog.open)return;e.preventDefault();togglePlayback()});
+
+bindDrop($('audioDrop'),audioInput,setAudio);
+bindDrop($('imageDrop'),imageInput,addImages);
+const cutDialog=$('cutDialog');
+$('importCuts').addEventListener('click',()=>cutDialog.showModal());
+$('cancelCuts').addEventListener('click',()=>cutDialog.close());
+$('cutFile').addEventListener('change',async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ try{$('cutText').value=await file.text()}catch(err){alert('ফাইলটি পড়া যায়নি।')}
+ e.target.value='';
+});
+function tokenToSeconds(token,fps){
+ const v=token.trim().replace(/^["']|["']$/g,'');if(!v)return null;
+ let m=v.match(/^(\d{1,2})[:;](\d{2})[:;](\d{2})[:;.](\d{1,3})$/);
+ if(m){const h=+m[1],mi=+m[2],se=+m[3],sub=+m[4];return h*3600+mi*60+se+(m[4].length===3?sub/1000:sub/fps)}
+ m=v.match(/^(\d{1,2})[:;](\d{2})(?:\.(\d{1,3}))?$/);
+ if(m)return +m[1]*60 + +m[2] + (m[3]?+(m[3].padEnd(3,'0'))/1000:0);
+ return /^\d+(?:\.\d+)?$/.test(v)?+v:null;
+}
+function parseCutText(raw,fps){
+ const found=[];
+ // Extract valid timecodes/seconds from CSV, EDL, SRT and plain text lines.
+ const pattern=/(?:\d{1,2}[:;]\d{2}[:;]\d{2}[:;.]\d{1,3}|\d{1,2}[:;]\d{2}(?:\.\d{1,3})?|\d+(?:\.\d+)?)/g;
+ for(const line of raw.split(/\r?\n/)){
+  const matches=line.match(pattern)||[];
+  for(const token of matches){
+   const n=tokenToSeconds(token,fps);
+   if(n!==null&&Number.isFinite(n)&&n>0)found.push(+n.toFixed(3));
+  }
+ }
+ found.sort((a,b)=>a-b);
+ return found.filter((n,i)=>i===0||Math.abs(n-found[i-1])>0.005);
+}
+$('loadCuts').addEventListener('click',()=>{
+ const pts=parseCutText($('cutText').value,Number($('cutFps').value)||30);
+ if(!pts.length){alert('ফাইলে কোনো বৈধ কাট পয়েন্ট পাওয়া যায়নি।');return}
+ cuts=[...new Set([...cuts,...pts])].sort((a,b)=>a-b);
+ duration=Math.max(duration,...cuts);
+ cutDialog.close();render();
+});
+// Draggable layout dividers: resize the tools column and timeline height.
+let layoutMode=null;
+const colResizer=$('colResizer'),rowResizer=$('rowResizer'),tools=$('tools');
+colResizer.addEventListener('pointerdown',e=>{layoutMode='col';colResizer.classList.add('active');colResizer.setPointerCapture(e.pointerId);e.preventDefault()});
+rowResizer.addEventListener('pointerdown',e=>{layoutMode='row';rowResizer.classList.add('active');rowResizer.setPointerCapture(e.pointerId);e.preventDefault()});
+window.addEventListener('pointermove',e=>{
+ if(layoutMode==='col'){
+  const top=$('top')||document.querySelector('.top');
+  const rect=top.getBoundingClientRect();
+  const w=Math.max(180,Math.min(520,rect.right-e.clientX-8));
+  tools.style.width=w+'px';tools.style.flexBasis=w+'px';
+ }else if(layoutMode==='row'){
+  const app=document.querySelector('.app'),rect=app.getBoundingClientRect();
+  const h=Math.max(150,Math.min(rect.height-260,rect.bottom-e.clientY-14));
+  document.documentElement.style.setProperty('--timeline-h',h+'px');
+ }
+});
+function stopLayout(){layoutMode=null;colResizer.classList.remove('active');rowResizer.classList.remove('active')}
+window.addEventListener('pointerup',stopLayout);window.addEventListener('pointercancel',stopLayout);
+paint();render();
+})();
+</script>
+</body>
+</html>
