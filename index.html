@@ -8,7 +8,7 @@
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:#101712;color:#edf5ee;font:14px Arial,sans-serif}
 .app{height:100vh;display:flex;flex-direction:column;padding:14px;gap:12px}
 .top{display:flex;gap:0;flex:1;min-height:210px;min-width:0}
-.preview{flex:1;min-width:180px;background:#17231c;border:1px solid #304638;border-radius:12px;display:flex;align-items:center;justify-content:center;padding:12px}
+.preview{position:relative;overflow:hidden;flex:1;min-width:180px;background:#17231c;border:1px solid #304638;border-radius:12px;display:flex;align-items:center;justify-content:center;padding:12px}
 canvas#stage{height:100%;max-width:100%;aspect-ratio:4/5;background:#050805;border:1px solid #385442;border-radius:6px;object-fit:contain}
 .tools{width:245px;min-width:180px;flex:0 0 245px;display:flex;flex-direction:column;gap:12px;padding-right:12px}
 .v-resizer{width:8px;flex:0 0 8px;cursor:col-resize;position:relative;user-select:none;background:#23352a;margin:0 4px;border-radius:4px}.v-resizer:hover,.v-resizer.active{background:#65d681}.h-resizer{height:9px;flex:0 0 9px;cursor:row-resize;display:flex;align-items:center;justify-content:center;user-select:none}.h-resizer:after{content:"";width:48px;height:3px;border-radius:3px;background:#385241}.h-resizer:hover:after,.h-resizer.active:after{background:#65d681;width:72px}.drop{flex:1;min-height:130px;border:2px dashed #52765d;border-radius:12px;background:#17231c;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px;cursor:pointer}
@@ -30,6 +30,13 @@ button{background:#77df91;color:#102016;border:0;border-radius:7px;padding:9px 1
 .playhead{position:absolute;top:0;bottom:0;left:0;width:2px;background:#ff5252;z-index:8;pointer-events:none}.playhead-grip{position:absolute;top:0;left:-7px;width:16px;height:18px;background:#ff5252;clip-path:polygon(0 0,100% 0,100% 65%,50% 100%,0 65%);cursor:ew-resize;pointer-events:auto;touch-action:none}.playhead-time{position:absolute;top:20px;left:5px;background:#ff5252;color:#180707;border-radius:3px;padding:2px 5px;font:11px monospace;white-space:nowrap;pointer-events:none}
 .hint{font-size:11px;color:#91a394}
 audio{display:none}
+#cropGhost{position:absolute;pointer-events:none;opacity:.28;max-width:none;max-height:none;z-index:1;display:none;user-select:none}
+#stage{position:relative;z-index:2;touch-action:none}
+.preview.editing #stage{cursor:grab;outline:2px solid #77df91}
+.preview.editing #stage:active{cursor:grabbing}
+.preview.editing #cropGhost{display:block;pointer-events:auto;cursor:grab;touch-action:none}
+#cropDone{position:absolute;right:10px;top:10px;z-index:3;display:none}
+.preview.editing #cropDone{display:block}
 @media(max-width:700px){.v-resizer,.h-resizer{display:none}.top{flex-direction:column}.tools{width:100%;flex:0 0 auto;flex-direction:row;padding-right:0}.drop{min-height:95px}.timeline{height:230px;flex-basis:230px}}
 </style>
 </head>
@@ -43,7 +50,7 @@ audio{display:none}
    <div class="drop" id="imageDrop"><strong>ইমেজ ড্রপ বক্স</strong><small id="imageName">ইমেজ দিন বা ক্লিক করুন</small></div>
   </aside>
   <div class="v-resizer" id="colResizer" title="ডানে-বামে টেনে সাইজ পরিবর্তন করুন"></div>
-  <section class="preview"><canvas id="stage" width="1080" height="1350"></canvas></section>
+  <section class="preview"><img id="cropGhost" alt="" draggable="false"><button id="cropDone">✓ Done</button><canvas id="stage" width="1080" height="1350"></canvas></section>
  </div>
  <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
  <section class="timeline">
@@ -73,13 +80,38 @@ const $=id=>document.getElementById(id), stage=$('stage'),ctx=stage.getContext('
 const audio=$('audio'),audioInput=$('audioInput'),imageInput=$('imageInput');
 let audioURL='',images=[],cuts=[],duration=30,currentTime=0,isPlaying=false,rafId=0,lastFrame=0;
 const SCALE=70;
-let dropPreview=null;
+let dropPreview=null, editItem=null, drag=null;
+const preview=stage.parentElement, ghost=$('cropGhost');
+function activeItem(){return dropPreview || images[cuts.filter(x=>x>0&&currentTime>=x).length];}
+function geometry(item){
+ const iw=item.img.naturalWidth,ih=item.img.naturalHeight;
+ const f=item.focus||{x:.5,y:.5},fx=Math.max(.01,Math.min(.99,f.x))*iw,fy=Math.max(.01,Math.min(.99,f.y))*ih;
+ const scale=Math.max(stage.width/(2*Math.min(fx,iw-fx)),stage.height/(2*Math.min(fy,ih-fy)));
+ return item.manual||{scale,x:stage.width/2-fx*scale,y:stage.height/2-fy*scale};
+}
+function endCrop(){editItem=null;drag=null;preview.classList.remove('editing');ghost.removeAttribute('src');}
+function updateGhost(item,g){
+ const r=stage.getBoundingClientRect(),p=preview.getBoundingClientRect();
+ const kx=stage.clientWidth/stage.width,ky=stage.clientHeight/stage.height;
+ ghost.src=item.url;ghost.style.left=(r.left-p.left+stage.clientLeft-preview.clientLeft+g.x*kx)+'px';ghost.style.top=(r.top-p.top+stage.clientTop-preview.clientTop+g.y*ky)+'px';
+ ghost.style.width=item.img.naturalWidth*g.scale*kx+'px';ghost.style.height=item.img.naturalHeight*g.scale*ky+'px';
+}
+function toggleCrop(){if(editItem){endCrop();paint();return;}const item=activeItem();if(!item?.img.naturalWidth)return;stopPlayback();editItem=item;preview.classList.add('editing');paint();}
+stage.addEventListener('dblclick',toggleCrop);$('cropDone').addEventListener('click',()=>{endCrop();paint()});
+for(const el of [stage,ghost]){
+ el.addEventListener('pointerdown',e=>{if(!editItem||e.button!==0)return;const g=geometry(editItem);drag={id:e.pointerId,x:e.clientX,y:e.clientY,g:{...g}};el.setPointerCapture(e.pointerId);});
+ el.addEventListener('pointermove',e=>{if(!drag||!editItem||drag.id!==e.pointerId)return;const g=drag.g;editItem.manual={scale:g.scale,x:g.x+(e.clientX-drag.x)*stage.width/stage.clientWidth,y:g.y+(e.clientY-drag.y)*stage.height/stage.clientHeight};paint();});
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,()=>{drag=null});
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&editItem){endCrop();paint()}});
+new ResizeObserver(()=>{if(editItem)paint()}).observe(stage);
+
 function formatClock(t){const ms=Math.floor(Math.max(0,t)*1000);const hh=Math.floor(ms/3600000),mm=Math.floor(ms/60000)%60,ss=Math.floor(ms/1000)%60,mmm=ms%1000;return [String(hh).padStart(2,'0'),String(mm).padStart(2,'0'),String(ss).padStart(2,'0')].join(':')+'.'+String(mmm).padStart(3,'0')}
-function setPlayhead(t,syncAudio=true){dropPreview=null;currentTime=Math.max(0,Math.min(duration||30,t));$('playhead').style.left=(currentTime*SCALE)+'px';$('playheadTime').textContent=currentTime.toFixed(2)+'s';$('playClock').textContent=formatClock(currentTime);paint();if(syncAudio&&audioURL){try{if(Math.abs(audio.currentTime-currentTime)>0.08)audio.currentTime=currentTime}catch(e){}}}
+function setPlayhead(t,syncAudio=true){endCrop();dropPreview=null;currentTime=Math.max(0,Math.min(duration||30,t));$('playhead').style.left=(currentTime*SCALE)+'px';$('playheadTime').textContent=currentTime.toFixed(2)+'s';$('playClock').textContent=formatClock(currentTime);paint();if(syncAudio&&audioURL){try{if(Math.abs(audio.currentTime-currentTime)>0.08)audio.currentTime=currentTime}catch(e){}}}
 function updatePlayButton(){$('playToggle').textContent=isPlaying?'⏸ Pause':'▶ Play'}
 function stopPlayback(){isPlaying=false;if(rafId)cancelAnimationFrame(rafId);rafId=0;if(audioURL&&!audio.paused)audio.pause();updatePlayButton()}
 function playbackFrame(now){if(!isPlaying)return;if(!audioURL){if(lastFrame)currentTime+=(now-lastFrame)/1000;lastFrame=now;setPlayhead(currentTime,false);if(currentTime>=duration){stopPlayback();return}}rafId=requestAnimationFrame(playbackFrame)}
-function togglePlayback(){if(isPlaying){stopPlayback();return}if(currentTime>=duration)setPlayhead(0);isPlaying=true;updatePlayButton();if(audioURL){audio.currentTime=currentTime;audio.play().catch(()=>stopPlayback())}else{lastFrame=0;rafId=requestAnimationFrame(playbackFrame)}}
+function togglePlayback(){endCrop();if(isPlaying){stopPlayback();return}if(currentTime>=duration)setPlayhead(0);isPlaying=true;updatePlayButton();if(audioURL){audio.currentTime=currentTime;audio.play().catch(()=>stopPlayback())}else{lastFrame=0;rafId=requestAnimationFrame(playbackFrame)}}
 // Detect faces when supported; otherwise estimate the visual focal point.
 async function findFocus(img){
  const w=img.naturalWidth,h=img.naturalHeight;
@@ -110,15 +142,9 @@ function paint(){
  for(const cut of sortedCuts){if(currentTime>=cut)imageIndex++;else break;}
  const item=dropPreview || images[imageIndex];
  if(item&&item.img.complete&&item.img.naturalWidth){
-  const iw=item.img.naturalWidth,ih=item.img.naturalHeight;
-  const focus=item.focus||{x:.5,y:.5};
-  // Keep the detected focal point at the exact canvas center.
-  const fx=Math.max(.01,Math.min(.99,focus.x))*iw;
-  const fy=Math.max(.01,Math.min(.99,focus.y))*ih;
-  const scale=Math.max(stage.width/(2*Math.min(fx,iw-fx)),stage.height/(2*Math.min(fy,ih-fy)));
-  const sw=stage.width/scale,sh=stage.height/scale;
-  const sx=fx-sw/2,sy=fy-sh/2;
-  ctx.drawImage(item.img,sx,sy,sw,sh,0,0,stage.width,stage.height);
+  const g=geometry(item);
+  ctx.drawImage(item.img,g.x,g.y,item.img.naturalWidth*g.scale,item.img.naturalHeight*g.scale);
+  if(editItem===item)updateGhost(item,g);
  }
 }
 function bindDrop(box,input,handler){
@@ -173,7 +199,7 @@ playheadGrip.addEventListener('pointermove',e=>{if(draggingPlayhead)setPlayhead(
 playheadGrip.addEventListener('pointerup',()=>{draggingPlayhead=false});
 playheadGrip.addEventListener('pointercancel',()=>{draggingPlayhead=false});
 trackArea.addEventListener('pointerdown',e=>{if(e.target===playheadGrip)return;setPlayhead(timeFromPointer(e))});
-audio.addEventListener('timeupdate',()=>{if(!draggingPlayhead)setPlayhead(audio.currentTime,false)});
+audio.addEventListener('timeupdate',()=>{if(!draggingPlayhead&&!editItem)setPlayhead(audio.currentTime,false)});
 audio.addEventListener('ended',()=>stopPlayback());
 audio.addEventListener('pause',()=>{if(isPlaying&&audioURL)stopPlayback()});
 $('playToggle').addEventListener('click',togglePlayback);
