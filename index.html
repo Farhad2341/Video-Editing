@@ -141,7 +141,7 @@ function updatePlayButton(){$('playToggle').textContent=isPlaying?'â¸ Pause':'â
 function stopPlayback(){isPlaying=false;if(rafId)cancelAnimationFrame(rafId);rafId=0;if(audioURL&&!audio.paused)audio.pause();updatePlayButton()}
 function playbackFrame(now){if(!isPlaying)return;if(!audioURL){if(lastFrame)currentTime+=(now-lastFrame)/1000;lastFrame=now;setPlayhead(currentTime,false);if(currentTime>=duration){stopPlayback();return}}rafId=requestAnimationFrame(playbackFrame)}
 function togglePlayback(){endCrop();if(isPlaying){stopPlayback();return}if(currentTime>=duration)setPlayhead(0);isPlaying=true;updatePlayButton();if(audioURL){audio.currentTime=currentTime;audio.play().catch(()=>stopPlayback())}else{lastFrame=0;rafId=requestAnimationFrame(playbackFrame)}}
-// Optional AI object detection, with offline visual saliency fallback.
+// Human-only detection; otherwise use the geometric image center.
 let detectorPromise;
 function getDetector(){
  if(!detectorPromise)detectorPromise=(async()=>{
@@ -156,22 +156,19 @@ async function findFocus(img){
  const w=img.naturalWidth,h=img.naturalHeight;
  const box=(x,y,bw,bh)=>({x:(x+bw/2)/w,y:(y+bh/2)/h,w:bw/w,h:bh/h});
  try{
-  const model=await Promise.race([getDetector(),new Promise(r=>setTimeout(()=>r(null),5000))]);
-  if(model){const objects=await model.detect(img,20,.45);
-   if(objects.length){objects.sort((a,b)=>score(b)-score(a));function score(o){return o.score*Math.sqrt(o.bbox[2]*o.bbox[3])*(o.class==='person'?1.2:1)}
-    return box(...objects[0].bbox);
+  const model=await getDetector();
+  if(model){
+   const people=(await model.detect(img,20,.45)).filter(o=>o.class==='person');
+   if(people.length){
+    people.sort((a,b)=>b.score*Math.sqrt(b.bbox[2]*b.bbox[3])-a.score*Math.sqrt(a.bbox[2]*a.bbox[3]));
+    return box(...people[0].bbox);
    }
   }
  }catch(e){}
- if('FaceDetector' in window){try{const faces=await new FaceDetector({fastMode:true,maxDetectedFaces:10}).detect(img);if(faces.length){const b=faces.sort((a,b)=>b.boundingBox.width*b.boundingBox.height-a.boundingBox.width*a.boundingBox.height)[0].boundingBox;return box(b.x,b.y,b.width,b.height)}}catch(e){}}
- try{
-  const c=document.createElement('canvas');c.width=96;c.height=96;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0,96,96);const d=g.getImageData(0,0,96,96).data;
-  const lum=i=>.299*d[i]+.587*d[i+1]+.114*d[i+2];let bg=[0,0,0],n=0;
-  for(let y=0;y<96;y++)for(let x=0;x<96;x++)if(x<4||x>91||y<4||y>91){let i=(y*96+x)*4;for(let k=0;k<3;k++)bg[k]+=d[i+k];n++}bg=bg.map(v=>v/n);
-  let weights=new Float64Array(9216),total=0,sx=0,sy=0;
-  for(let y=2;y<94;y++)for(let x=2;x<94;x++){let i=(y*96+x)*4;if(d[i+3]<128)continue;let edge=Math.abs(lum(i+4)-lum(i-4))+Math.abs(lum(i+384)-lum(i-384));let contrast=Math.hypot(d[i]-bg[0],d[i+1]-bg[1],d[i+2]-bg[2]);let v=(edge*.65+contrast*.35)**2;weights[y*96+x]=v;total+=v;sx+=x*v;sy+=y*v;}
-  if(total){const quant=(axis,q)=>{let sum=0;for(let a=0;a<96;a++){for(let b=0;b<96;b++)sum+=weights[axis?a*96+b:b*96+a];if(sum>=total*q)return a/95}return 1};return {x:sx/total/95,y:sy/total/95,w:quant(0,.9)-quant(0,.1),h:quant(1,.9)-quant(1,.1)}}
- }catch(e){}
+ if('FaceDetector' in window){try{
+  const faces=await new FaceDetector({fastMode:true,maxDetectedFaces:10}).detect(img);
+  if(faces.length){const b=faces.sort((a,b)=>b.boundingBox.width*b.boundingBox.height-a.boundingBox.width*a.boundingBox.height)[0].boundingBox;return box(b.x,b.y,b.width,b.height);}
+ }catch(e){}}
  return {x:.5,y:.5};
 }
 function paint(){
