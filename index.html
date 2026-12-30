@@ -38,6 +38,7 @@ audio{display:none}
 #cropDone{position:absolute;right:10px;top:10px;z-index:3;display:none}
 .preview.editing #cropDone{display:block}
 @media(max-width:700px){.v-resizer,.h-resizer{display:none}.top{flex-direction:column}.tools{width:100%;flex:0 0 auto;flex-direction:row;padding-right:0}.drop{min-height:95px}.timeline{height:230px;flex-basis:230px}}
+.track-area,.track-area *,.timeline-head,.drop{-webkit-user-select:none;user-select:none;}
 </style>
 </head>
 <body>
@@ -85,14 +86,12 @@ const preview=stage.parentElement, ghost=$('cropGhost');
 function activeItem(){return dropPreview || images[cuts.filter(x=>x>0&&currentTime>=x).length];}
 function geometry(item){
  const iw=item.img.naturalWidth,ih=item.img.naturalHeight;
- const f=item.focus||{x:.5,y:.5},fx=Math.max(.001,Math.min(.999,f.x))*iw,fy=Math.max(.001,Math.min(.999,f.y))*ih;
- const cover=Math.max(stage.width/iw,stage.height/ih);
- const centered=Math.max(stage.width/(2*Math.min(fx,iw-fx)),stage.height/(2*Math.min(fy,ih-fy)));
- // Fit the detected subject with breathing room whenever possible, without exposing blank canvas.
- const subjectFit=f.w&&f.h?Math.min(stage.width*.90/(f.w*iw),stage.height*.90/(f.h*ih)):Infinity;
- const scale=Math.max(cover,Math.min(centered,Math.max(cover,subjectFit),cover*3));
- const x=Math.min(0,Math.max(stage.width-iw*scale,stage.width/2-fx*scale));
- const y=Math.min(0,Math.max(stage.height-ih*scale,stage.height/2-fy*scale));
+ const f=item.focus||{x:.5,y:.5};
+ const fx=Math.max(0,Math.min(1,f.x))*iw;
+ // Exact height fit, preserving the original aspect ratio.
+ const scale=stage.height/ih;
+ const x=stage.width/2-fx*scale;
+ const y=0;
  return item.manual||{scale,x,y};
 }
 function endCrop(){editItem=null;drag=null;preview.classList.remove('editing');ghost.removeAttribute('src');}
@@ -183,7 +182,7 @@ function addImages(files){
   const url=URL.createObjectURL(file),img=new Image();
   const item={name:file.name,url,img,focus:{x:.5,y:.5}};
   images.push(item);
-  img.onload=async()=>{if(item===images[images.length-1]&&!isPlaying){dropPreview=item;paint()}render();item.focus=await findFocus(img);if(!item.manual)paint()};img.src=url;
+  img.onload=async()=>{render();if(item===images[images.length-1]&&!isPlaying){dropPreview=item;paint()}item.focus=await findFocus(img);if(!item.manual)paint()};img.src=url;
  });
  $('imageName').textContent=images.length?`${images.length}টি ইমেজ যোগ হয়েছে`:'ইমেজ দিন বা ক্লিক করুন';
  paint();render();
