@@ -224,6 +224,28 @@ function paint(){
    const z=Math.min(maxScale,startScale+(maxScale-startScale)*progress);
    const frame=snapshot(item,g);
    if(!frame)return;
+   // Background: cover the canvas first, then zoom out from 130% to 100%.
+   const bgCover=Math.max(stage.width/frame.w,stage.height/frame.h);
+   const bgZoom=1.30-0.30*progress;
+   const bgW=frame.w*bgCover*bgZoom,bgH=frame.h*bgCover*bgZoom;
+   // 50% blur intensity maps to 25px at a 1080px canvas width.
+   const blurPx=25*stage.width/1080;
+   const bgX=(stage.width-bgW)/2,bgY=(stage.height-bgH)/2;
+   ctx.save();
+   // Extend edge pixels before blurring to avoid dark/transparent edges.
+   const pad=Math.ceil(blurPx*4);
+   const bg= item.blurBuffer || (item.blurBuffer=document.createElement('canvas'));
+   const bw=stage.width+2*pad,bh=stage.height+2*pad;
+   if(bg.width!==bw||bg.height!==bh){bg.width=bw;bg.height=bh;}
+   const bc=bg.getContext('2d');bc.clearRect(0,0,bw,bh);
+   const fx=bgX+pad,fy=bgY+pad,sw=frame.canvas.width,sh=frame.canvas.height;
+   bc.drawImage(frame.canvas,fx,fy,bgW,bgH);
+   if(fx>0)bc.drawImage(frame.canvas,0,0,1,sh,0,fy,fx,bgH);
+   if(fx+bgW<bw)bc.drawImage(frame.canvas,sw-1,0,1,sh,fx+bgW,fy,bw-fx-bgW,bgH);
+   if(fy>0)bc.drawImage(bg,0,Math.ceil(fy),bw,1,0,0,bw,Math.ceil(fy));
+   if(fy+bgH<bh)bc.drawImage(bg,0,Math.max(0,Math.floor(fy+bgH)-1),bw,1,0,Math.floor(fy+bgH),bw,bh-Math.floor(fy+bgH));
+   ctx.filter=`blur(${blurPx}px)`;
+   ctx.drawImage(bg,-pad,-pad);ctx.restore();
    const w=frame.w*z,h=frame.h*z;
    const x=(stage.width-w)/2,y=(stage.height-h)/2;
    const r=Math.min(w,h)*cornerRadius/100;
