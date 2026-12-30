@@ -14,7 +14,7 @@ canvas#stage{height:100%;max-width:100%;aspect-ratio:4/5;background:#050805;bord
 .v-resizer{width:8px;flex:0 0 8px;cursor:col-resize;position:relative;user-select:none;background:#23352a;margin:0 4px;border-radius:4px}.v-resizer:hover,.v-resizer.active{background:#65d681}.h-resizer{height:9px;flex:0 0 9px;cursor:row-resize;display:flex;align-items:center;justify-content:center;user-select:none}.h-resizer:after{content:"";width:48px;height:3px;border-radius:3px;background:#385241}.h-resizer:hover:after,.h-resizer.active:after{background:#65d681;width:72px}.drop{flex:1;min-height:130px;border:2px dashed #52765d;border-radius:12px;background:#17231c;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px;cursor:pointer}
 .drop strong{font-size:15px;color:#a7efb8}.drop small{color:#aab9ad;margin-top:8px;overflow-wrap:anywhere}
 .drop.over{background:#203b29;border-color:#8af2a4}
-.timeline{height:260px;flex:0 0 var(--timeline-h,260px);background:#17231c;border:1px solid #304638;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.timeline{height:320px;flex:0 0 var(--timeline-h,320px);background:#17231c;border:1px solid #304638;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
 .timeline-head{display:flex;align-items:center;justify-content:flex-start;gap:10px}
 .time-display{background:#0c130e;border:1px solid #385442;color:#a7efb8;border-radius:7px;padding:8px 12px;font: bold 14px monospace;min-width:112px;text-align:center;letter-spacing:.4px}
 button{background:#77df91;color:#102016;border:0;border-radius:7px;padding:9px 13px;font-weight:700;cursor:pointer}.secondary{background:#304638;color:#edf5ee}
@@ -37,7 +37,7 @@ audio{display:none}
 .preview.editing #cropGhost{display:block;pointer-events:auto;cursor:grab;touch-action:none}
 #cropDone{position:absolute;right:10px;top:10px;z-index:3;display:none}
 .preview.editing #cropDone{display:block}
-@media(max-width:700px){.v-resizer,.h-resizer{display:none}.top{flex-direction:column}.tools{width:100%;flex:0 0 auto;flex-direction:row;padding-right:0}.drop{min-height:95px}.timeline{height:230px;flex-basis:230px}}
+@media(max-width:700px){.v-resizer,.h-resizer{display:none}.top{flex-direction:column}.tools{width:100%;flex:0 0 auto;flex-direction:row;padding-right:0}.drop{min-height:95px}.timeline{height:280px;flex-basis:280px}}
 .track-area,.track-area *,.timeline-head,.drop{-webkit-user-select:none;user-select:none;}
 .mode-switch{position:absolute;top:10px;left:10px;z-index:5;display:flex;gap:5px;background:#101712;padding:5px;border-radius:8px}.mode-switch button[aria-pressed="false"]{background:#304638;color:#edf5ee}.speed-control{display:flex;align-items:center;gap:7px;white-space:nowrap}.speed-control input{width:100px}.timeline-head{flex-wrap:wrap}.animated-clip{background:#b5a0ef;border-color:#d8caff}
 .track-area{overscroll-behavior:contain;scrollbar-color:#52765d #0c130e;scrollbar-width:thin;}
@@ -63,7 +63,7 @@ audio{display:none}
  </div>
  <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
  <section class="timeline">
-  <div class="timeline-head"><button id="playToggle">▶ Play</button><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">কাট পয়েন্ট ফাইল আপলোড</button><label class="speed-control">Speed <input id="zoomSpeed" type="range" min="0.5" max="10" step="0.1" value="6"><output id="speedValue">6.0%/s</output></label><label class="speed-control">Slide Duration <input id="entrySpeed" type="range" min="0.05" max="1.5" step="0.05" value="0.50"><output id="entryValue">0.50s</output></label><label class="speed-control">Max Scale <input id="maxScaleInput" type="number" min="5" max="100" step="1" value="87" style="width:65px;background:#0c130e;color:#edf5ee;border:1px solid #52765d;border-radius:5px;padding:5px">%</label><label class="speed-control">Corner Radius <input id="cornerRadius" type="range" min="0" max="50" step="1" value="5"><output id="cornerValue">5%</output></label><label class="speed-control">Border <input id="borderWidth" type="number" min="0" max="50" step="0.5" value="4" style="width:60px;background:#0c130e;color:#edf5ee;border:1px solid #52765d;border-radius:5px;padding:5px">px</label></div>
+  <div class="timeline-head"><button id="playToggle">▶ Play</button><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">কাট পয়েন্ট ফাইল আপলোড</button></div>
   <div class="track-area" id="trackArea">
    <div class="ruler" id="ruler"></div>
    <div class="tracks" id="tracks">
@@ -91,9 +91,10 @@ let audioURL='',images=[],cuts=[],duration=30,currentTime=0,isPlaying=false,rafI
 const SCALE=70;
 const PRESETS=["Right Slide","Left Slide","Top Slide","Bottom Slide","Rotation Zoom","Diagonal Glide","Precision Slide"];
 let dropPreview=null, editItem=null, drag=null;
-let entrySeconds=0.50;
+const entrySeconds=0.50;
 let overlayImage=null, overlayURL="", overlayOpacity=.10, overlayVersion=0;
-let mode="image", speed=6, maxScale=0.87, cornerRadius=5, borderWidth=4;
+let mode="image";
+const speed=6, maxScale=0.87, cornerRadius=5, borderWidth=4;
 const preview=stage.parentElement, ghost=$('cropGhost');
 function activeItem(){return dropPreview || images[cuts.filter(x=>x>0&&currentTime>=x).length];}
 function geometry(item){
@@ -192,16 +193,6 @@ function setMode(next){
 }
 $('imageMode').onclick=()=>setMode('image');
 $('editMode').onclick=()=>setMode('edit');
-$('entrySpeed').oninput=()=>{entrySeconds=Number($('entrySpeed').value);$('entryValue').textContent=entrySeconds.toFixed(2)+'s';paint();};
-$('zoomSpeed').oninput=()=>{speed=Number($('zoomSpeed').value);$('speedValue').textContent=speed.toFixed(1)+'%/s';paint();};
-$('maxScaleInput').addEventListener('input',()=>{
- const value=$('maxScaleInput').valueAsNumber;
- if(Number.isFinite(value)){maxScale=Math.max(5,Math.min(100,value))/100;paint();}
-});
-$('maxScaleInput').addEventListener('change',()=>{$('maxScaleInput').value=String(Math.round(maxScale*100));});
-$('cornerRadius').oninput=()=>{cornerRadius=Number($('cornerRadius').value);$('cornerValue').textContent=cornerRadius+'%';paint();};
-$('borderWidth').oninput=()=>{const v=$('borderWidth').valueAsNumber;if(Number.isFinite(v)){borderWidth=Math.max(0,Math.min(50,v));paint();}};
-$('borderWidth').onchange=()=>{$('borderWidth').value=String(borderWidth);};
 function snapshot(item,g){
  const left=Math.max(0,g.x),top=Math.max(0,g.y);
  const right=Math.min(stage.width,g.x+item.img.naturalWidth*g.scale);
