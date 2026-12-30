@@ -129,7 +129,7 @@ preview.addEventListener('wheel',e=>{
 },{passive:false});
 for(const el of [stage,ghost]){
  el.addEventListener('pointerdown',e=>{if(!editItem||e.button!==0)return;stopZoom();const g=geometry(editItem);drag={id:e.pointerId,x:e.clientX,y:e.clientY,g:{...g}};el.setPointerCapture(e.pointerId);});
- el.addEventListener('pointermove',e=>{if(!drag||!editItem||drag.id!==e.pointerId)return;const g=drag.g;editItem.manual={scale:g.scale,x:g.x+(e.clientX-drag.x)*stage.width/stage.clientWidth,y:g.y+(e.clientY-drag.y)*stage.height/stage.clientHeight};paint();});
+ el.addEventListener('pointermove',e=>{if(!drag||!editItem||drag.id!==e.pointerId)return;const g=drag.g;editItem.manual={scale:g.scale,x:g.x+(e.clientX-drag.x)*stage.width/stage.clientWidth,y:g.y};paint();});
  for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,()=>{drag=null});
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&editItem){endCrop();paint()}});
