@@ -42,7 +42,7 @@ audio{display:none}
 .mode-switch{position:absolute;top:10px;left:10px;z-index:5;display:flex;gap:5px;background:#101712;padding:5px;border-radius:8px}.mode-switch button[aria-pressed="false"]{background:#304638;color:#edf5ee}.speed-control{display:flex;align-items:center;gap:7px;white-space:nowrap}.speed-control input{width:100px}.timeline-head{flex-wrap:wrap}.animated-clip{background:#b5a0ef;border-color:#d8caff}
 .track-area{overscroll-behavior:contain;scrollbar-color:#52765d #0c130e;scrollbar-width:thin;}
  .overlay-tools{flex:0 0 132px;min-width:0;margin-left:8px;padding:8px;background:#17231c;border:1px solid #304638;border-radius:8px;display:flex;flex-direction:column;gap:8px;align-self:flex-start}.overlay-tools .drop{flex:none;min-height:48px;padding:6px;border-radius:6px}.overlay-tools .drop strong{font-size:12px}.overlay-tools .drop small{font-size:10px;margin-top:4px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.overlay-tools label{display:flex;flex-direction:column;gap:3px;font-size:11px}.overlay-tools input[type=range]{width:100%;margin:0}.overlay-tools output{color:#a7efb8}@media(max-width:700px){.overlay-tools{flex:0 0 auto;margin:4px 0;flex-direction:row;align-items:center;align-self:stretch}.overlay-tools .drop{flex:1}}
-</style>
+.video-import{border:1px solid #52765d;border-radius:8px;padding:8px;display:grid;gap:5px}.video-import input{width:100%;min-width:0;background:#101712;color:white;border:1px solid #52765d;padding:5px}.video-import button{padding:5px}.tools{overflow:auto}.video-frame{position:absolute;z-index:4;border:0;background:#000;display:none}</style>
 </head>
 <body>
 <div class="app">
@@ -52,9 +52,10 @@ audio{display:none}
    <div class="drop" id="audioDrop"><strong>অডিও ফাইল আপলোড</strong><small id="audioName">এখানে অডিও দিন বা ক্লিক করুন</small></div>
    <input id="imageInput" type="file" accept="image/*" multiple hidden>
    <div class="drop" id="imageDrop"><strong>ইমেজ ড্রপ বক্স</strong><small id="imageName">ইমেজ দিন বা ক্লিক করুন</small></div>
+   <div class="video-import"><strong>Video Clip Import</strong><div class="video-import"><input id="videoLink" placeholder="লিংক যুক্ত করুন"><button id="loadVideo">Load Video</button><label>Start (s)<input id="videoStart" type="number" min="0" step="0.1" value="0"></label><label>End (s)<input id="videoEnd" type="number" min="0" step="0.1" value="5"></label><button id="confirmVideo">Confirm Clip</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div></div>
   </aside>
   <div class="v-resizer" id="colResizer" title="ডানে-বামে টেনে সাইজ পরিবর্তন করুন"></div>
-  <section class="preview"><div class="mode-switch"><button id="imageMode" aria-pressed="true">Image Mode</button><button id="editMode" aria-pressed="false">Edit Mode</button></div><img id="cropGhost" alt="" draggable="false"><button id="cropDone">✓ Done</button><canvas id="stage" width="1080" height="1350"></canvas></section>
+  <section class="preview"><div class="mode-switch"><button id="imageMode" aria-pressed="true">Image Mode</button><button id="editMode" aria-pressed="false">Edit Mode</button></div><img id="cropGhost" alt="" draggable="false"><button id="cropDone">✓ Done</button><canvas id="stage" width="1080" height="1350"></canvas><iframe id="videoFrame" class="video-frame" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></section>
   <aside class="overlay-tools" id="overlayTools">
    <input id="overlayInput" type="file" accept="image/*" hidden>
    <div class="drop" id="overlayDrop"><strong>Overlay Image</strong><small id="overlayName">Upload image</small></div>
@@ -209,7 +210,18 @@ function snapshot(item,g){
  }
  return {canvas:item.snapshot,w,h};
 }
+let videoClips=[], videoDraft=null, videoKey='';
+const vf=$('videoFrame');
+function parseVideo(raw){const u=new URL(raw),h=u.hostname.toLowerCase();let id;if(h==='youtu.be')id=u.pathname.split('/')[1];else if(['youtube.com','www.youtube.com','m.youtube.com'].includes(h))id=u.searchParams.get('v')||u.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)/)?.[1];if(id&&/^[\w-]{11}$/.test(id))return {provider:'youtube',id};if(['facebook.com','www.facebook.com','m.facebook.com','fb.watch'].includes(h)&&u.protocol==='https:')return {provider:'facebook',url:u.href};throw Error('Unsupported video link');}
+function videoBounds(){return [0,...cuts.filter(x=>x>0&&x<duration).sort((a,b)=>a-b),duration];}
+function showVideo(v,t,key,playing){const r=stage.getBoundingClientRect(),p=preview.getBoundingClientRect();Object.assign(vf.style,{display:'block',left:(r.left-p.left)+'px',top:(r.top-p.top)+'px',width:r.width+'px',height:r.height+'px'});if(videoKey===key)return;videoKey=key;vf.src=v.provider==='youtube'?`https://www.youtube.com/embed/${v.id}?start=${Math.floor(t)}&end=${Math.ceil(v.end||t+3600)}&autoplay=${playing?1:0}&mute=1&playsinline=1`:'https://www.facebook.com/plugins/video.php?href='+encodeURIComponent(v.url)+'&show_text=false&autoplay='+playing+'&t='+Math.floor(t);}
+function hideVideo(){if(videoKey){vf.src='about:blank';videoKey='';}vf.style.display='none';}
+function updateVideo(){if(videoDraft){showVideo(videoDraft,Number($('videoStart').value)||0,'draft',false);return true;}const v=videoClips.find(v=>currentTime>=v.slot&&currentTime<Math.min(v.slot+v.end-v.start,videoBounds().find(x=>x>v.slot)??duration));if(v){showVideo(v,v.start+currentTime-v.slot,`${v.slot}:${isPlaying}`,isPlaying);return true;}hideVideo();return false;}
+$('loadVideo').onclick=()=>{try{stopPlayback();videoDraft=parseVideo($('videoLink').value);videoKey='';paint();$('videoStatus').textContent='Choose start and end seconds.';}catch(e){$('videoStatus').textContent=e.message;}};
+$('closeVideo').onclick=()=>{videoDraft=null;hideVideo();paint();};
+$('confirmVideo').onclick=()=>{if(restoringProject||!videoDraft)return;const start=Number($('videoStart').value),end=Number($('videoEnd').value),b=videoBounds();if(!(start>=0&&end>start)){ $('videoStatus').textContent='Invalid time range';return;}const i=b.slice(0,-1).findIndex((t,i)=>!images[i]&&!videoClips.some(v=>v.slot===t)&&b[i+1]-t>=end-start);if(i<0){$('videoStatus').textContent='No empty slot long enough';return;}videoClips.push({...videoDraft,start,end,slot:b[i]});videoDraft=null;hideVideo();render();saveProject();$('videoStatus').textContent='Clip added';};
 function paint(){
+ if(updateVideo())return;
  ctx.fillStyle='#050805';ctx.fillRect(0,0,stage.width,stage.height);
  const sortedCuts=[...cuts].filter(x=>x>0).sort((a,b)=>a-b);
  let imageIndex=0;
@@ -335,6 +347,7 @@ function setAudio(files,save=true){
 function addImages(files,save=true){
  const accepted=files.filter(f=>f.type.startsWith('image/'));
  accepted.forEach(file=>{
+  if(videoClips.some(v=>v.slot===videoBounds()[images.length]))return;
   const url=URL.createObjectURL(file),img=new Image();
   const item={file,name:file.name,url,img,focus:{x:.5,y:.5}};
   images.push(item);
@@ -356,6 +369,7 @@ function render(){
   if(start>=total)return;
   const clip=document.createElement('div');clip.className=mode==='edit'?'clip animated-clip':'clip';clip.style.left=(start*scale)+'px';clip.style.width=Math.max(24,(end-start)*scale-3)+'px';clip.textContent=PRESETS[i%PRESETS.length];$('imageTrack').append(clip);
  });
+ videoClips.forEach(v=>{const clip=document.createElement('div');clip.className='clip animated-clip';clip.style.left=v.slot*scale+'px';clip.style.width=Math.max(24,(v.end-v.start)*scale-3)+'px';clip.textContent=v.provider+' video';$('imageTrack').append(clip);});
  if(audioURL){const clip=document.createElement('div');clip.className='clip audio-clip';clip.style.left='0px';clip.style.width=(duration*scale)+'px';clip.textContent='Audio: '+$('audioName').textContent;$('audioTrack').append(clip)}
  cuts.forEach(t=>{for(const track of [$('imageTrack'),$('audioTrack')]){const m=document.createElement('div');m.className='marker';m.style.left=(t*scale)+'px';track.append(m)}});
  setPlayhead(currentTime);
@@ -437,7 +451,7 @@ let restoringProject=true, projectQueue=Promise.resolve();
 function projectError(){ $('resetProject').title='Project storage failed'; alert('Project could not be saved or restored. Check browser storage permissions and space.'); }
 function saveProject(){
  if(restoringProject)return;
- const state={audio:audioFile,images:images.map(i=>({file:i.file,manual:i.manual,focus:i.focus})),cuts:[...cuts]};
+ const state={audio:audioFile,images:images.map(i=>({file:i.file,manual:i.manual,focus:i.focus})),cuts:[...cuts],videoClips:[...videoClips]};
  projectQueue=projectQueue.catch(()=>{}).then(()=>overlayStore('project',state));
  projectQueue.catch(projectError);
 }
@@ -445,6 +459,7 @@ async function restoreProject(){
  try{
   const state=await overlayStore('project');
   if(state){
+   videoClips=state.videoClips||[];
    cuts=Array.isArray(state.cuts)?state.cuts:[];duration=Math.max(30,...cuts);
    if(state.audio)setAudio([state.audio],false);
    for(const record of state.images||[]){if(!record.file)continue;addImages([record.file],false);const item=images[images.length-1];if(item){item.manual=record.manual;item.focus=record.focus||item.focus;}}
@@ -458,7 +473,7 @@ $('resetProject').onclick=async()=>{
  stopPlayback();endCrop();audio.onloadedmetadata=null;audio.removeAttribute('src');audio.load();
  if(audioURL)URL.revokeObjectURL(audioURL);audioURL='';audioFile=null;
  for(const item of images)URL.revokeObjectURL(item.url);
- images=[];cuts=[];dropPreview=null;duration=30;currentTime=0;
+ images=[];cuts=[];videoClips=[];videoDraft=null;hideVideo();dropPreview=null;duration=30;currentTime=0;
  $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';$('imageName').textContent='ইমেজ দিন বা ক্লিক করুন';$('cutText').value='';
  stopTimelineScroll();trackArea.scrollLeft=0;render();saveProject();
 };
