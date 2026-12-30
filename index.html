@@ -949,6 +949,21 @@ function refreshSingleAction(){
  confirmAction.style.visibility='visible';
  positionActionAtActivePin();
 }
+// After Start is confirmed, show a paused live preview at the End pin.
+// Update the YouTube preview as the End pin is moved, without changing the ruler zoom or pan.
+let endPreviewFrame=0;
+function previewEndPinFrame(){
+ if(!clipLocked||!sourcePlayer||!sourceDuration)return;
+ if(endPreviewFrame)cancelAnimationFrame(endPreviewFrame);
+ endPreviewFrame=requestAnimationFrame(()=>{
+  endPreviewFrame=0;
+  if(!clipLocked||!sourcePlayer)return;
+  const target=Math.max(0,Math.min(sourceDuration-0.04,clipEndTime));
+  sourcePlayer.seekTo(target,true);
+  sourcePlayer.pauseVideo();
+  sourceObservedTime=target;
+ });
+}
 const previousConfirmClick=confirmAction.onclick;
 confirmAction.onclick=async function(){
  if(importing)return;
@@ -957,6 +972,7 @@ confirmAction.onclick=async function(){
   if(clipLocked){
    this.textContent='ইমপোর্ট';
    refreshSingleAction();
+   previewEndPinFrame();
   }
   return;
  }
@@ -975,7 +991,10 @@ resetClipEditor=function(){
  confirmAction.style.visibility='visible';
  confirmAction.style.display='none';
 };
-$('clipEnd').addEventListener('input',refreshSingleAction);
+$('clipEnd').addEventListener('input',()=>{
+ refreshSingleAction();
+ previewEndPinFrame();
+});
 const originalImportHandler=$('importVideo').onclick;
 $('importVideo').onclick=async function(){
  confirmAction.disabled=true;
