@@ -73,22 +73,50 @@ const $=id=>document.getElementById(id), stage=$('stage'),ctx=stage.getContext('
 const audio=$('audio'),audioInput=$('audioInput'),imageInput=$('imageInput');
 let audioURL='',images=[],cuts=[],duration=30,currentTime=0,isPlaying=false,rafId=0,lastFrame=0;
 const SCALE=70;
+let dropPreview=null;
 function formatClock(t){const ms=Math.floor(Math.max(0,t)*1000);const hh=Math.floor(ms/3600000),mm=Math.floor(ms/60000)%60,ss=Math.floor(ms/1000)%60,mmm=ms%1000;return [String(hh).padStart(2,'0'),String(mm).padStart(2,'0'),String(ss).padStart(2,'0')].join(':')+'.'+String(mmm).padStart(3,'0')}
-function setPlayhead(t,syncAudio=true){currentTime=Math.max(0,Math.min(duration||30,t));$('playhead').style.left=(currentTime*SCALE)+'px';$('playheadTime').textContent=currentTime.toFixed(2)+'s';$('playClock').textContent=formatClock(currentTime);paint();if(syncAudio&&audioURL){try{if(Math.abs(audio.currentTime-currentTime)>0.08)audio.currentTime=currentTime}catch(e){}}}
+function setPlayhead(t,syncAudio=true){dropPreview=null;currentTime=Math.max(0,Math.min(duration||30,t));$('playhead').style.left=(currentTime*SCALE)+'px';$('playheadTime').textContent=currentTime.toFixed(2)+'s';$('playClock').textContent=formatClock(currentTime);paint();if(syncAudio&&audioURL){try{if(Math.abs(audio.currentTime-currentTime)>0.08)audio.currentTime=currentTime}catch(e){}}}
 function updatePlayButton(){$('playToggle').textContent=isPlaying?'⏸ Pause':'▶ Play'}
 function stopPlayback(){isPlaying=false;if(rafId)cancelAnimationFrame(rafId);rafId=0;if(audioURL&&!audio.paused)audio.pause();updatePlayButton()}
 function playbackFrame(now){if(!isPlaying)return;if(!audioURL){if(lastFrame)currentTime+=(now-lastFrame)/1000;lastFrame=now;setPlayhead(currentTime,false);if(currentTime>=duration){stopPlayback();return}}rafId=requestAnimationFrame(playbackFrame)}
 function togglePlayback(){if(isPlaying){stopPlayback();return}if(currentTime>=duration)setPlayhead(0);isPlaying=true;updatePlayButton();if(audioURL){audio.currentTime=currentTime;audio.play().catch(()=>stopPlayback())}else{lastFrame=0;rafId=requestAnimationFrame(playbackFrame)}}
+// Detect faces when supported; otherwise estimate the visual focal point.
+async function findFocus(img){
+ const w=img.naturalWidth,h=img.naturalHeight;
+ if('FaceDetector' in window){try{
+  const faces=await new FaceDetector({fastMode:true,maxDetectedFaces:10}).detect(img);
+  if(faces.length){const b=faces.map(f=>f.boundingBox);return {x:(Math.min(...b.map(r=>r.x))+Math.max(...b.map(r=>r.x+r.width)))/(2*w),y:(Math.min(...b.map(r=>r.y))+Math.max(...b.map(r=>r.y+r.height)))/(2*h)};}
+ }catch(e){}}
+ try{
+  const c=document.createElement('canvas');c.width=96;c.height=96;
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0,96,96);
+  const d=g.getImageData(0,0,96,96).data;let sx=0,sy=0,total=0;
+  const lum=i=>.299*d[i]+.587*d[i+1]+.114*d[i+2];
+  for(let y=2;y<94;y++)for(let x=2;x<94;x++){
+   const i=(y*96+x)*4;if(d[i+3]<128)continue;
+   const edge=Math.abs(lum(i+4)-lum(i-4))+Math.abs(lum(i+384)-lum(i-384));
+   const sat=Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2]);
+   const weight=(edge+sat*.15)*Math.exp(-((x-48)**2+(y-48)**2)/2200);
+   sx+=x*weight;sy+=y*weight;total+=weight;
+  }
+  if(total)return {x:sx/total/95,y:sy/total/95};
+ }catch(e){}
+ return {x:.5,y:.5};
+}
 function paint(){
  ctx.fillStyle='#050805';ctx.fillRect(0,0,stage.width,stage.height);
  const sortedCuts=[...cuts].filter(x=>x>0).sort((a,b)=>a-b);
  let imageIndex=0;
  for(const cut of sortedCuts){if(currentTime>=cut)imageIndex++;else break;}
- const item=images[imageIndex];
- if(item&&item.img.complete){
-  const scale=Math.min(stage.width/item.img.width,stage.height/item.img.height);
-  const w=item.img.width*scale,h=item.img.height*scale;
-  ctx.drawImage(item.img,(stage.width-w)/2,(stage.height-h)/2,w,h);
+ const item=dropPreview || images[imageIndex];
+ if(item&&item.img.complete&&item.img.naturalWidth){
+  const iw=item.img.naturalWidth,ih=item.img.naturalHeight;
+  const scale=Math.max(stage.width/iw,stage.height/ih);
+  const sw=stage.width/scale,sh=stage.height/scale;
+  const focus=item.focus||{x:.5,y:.5};
+  const sx=Math.max(0,Math.min(iw-sw,focus.x*iw-sw/2));
+  const sy=Math.max(0,Math.min(ih-sh,focus.y*ih-sh/2));
+  ctx.drawImage(item.img,sx,sy,sw,sh,0,0,stage.width,stage.height);
  }
 }
 function bindDrop(box,input,handler){
@@ -109,8 +137,9 @@ function addImages(files){
  const accepted=files.filter(f=>f.type.startsWith('image/'));
  accepted.forEach(file=>{
   const url=URL.createObjectURL(file),img=new Image();
-  img.onload=()=>{paint();render()};img.src=url;
-  images.push({name:file.name,url,img});
+  const item={name:file.name,url,img,focus:{x:.5,y:.5}};
+  images.push(item);
+  img.onload=async()=>{item.focus=await findFocus(img);render();if(item===images[images.length-1]&&!isPlaying){dropPreview=item;paint()}};img.src=url;
  });
  $('imageName').textContent=images.length?`${images.length}টি ইমেজ যোগ হয়েছে`:'ইমেজ দিন বা ক্লিক করুন';
  paint();render();
