@@ -10,7 +10,7 @@
 .top{display:flex;gap:0;flex:1;min-height:210px;min-width:0}
 .preview{flex:1;min-width:180px;background:#17231c;border:1px solid #304638;border-radius:12px;display:flex;align-items:center;justify-content:center;padding:12px}
 canvas#stage{height:100%;max-width:100%;aspect-ratio:4/5;background:#050805;border:1px solid #385442;border-radius:6px;object-fit:contain}
-.tools{width:245px;min-width:180px;flex:0 0 245px;display:flex;flex-direction:column;gap:12px;padding-left:12px}
+.tools{width:245px;min-width:180px;flex:0 0 245px;display:flex;flex-direction:column;gap:12px;padding-right:12px}
 .v-resizer{width:8px;flex:0 0 8px;cursor:col-resize;position:relative;user-select:none;background:#23352a;margin:0 4px;border-radius:4px}.v-resizer:hover,.v-resizer.active{background:#65d681}.h-resizer{height:9px;flex:0 0 9px;cursor:row-resize;display:flex;align-items:center;justify-content:center;user-select:none}.h-resizer:after{content:"";width:48px;height:3px;border-radius:3px;background:#385241}.h-resizer:hover:after,.h-resizer.active:after{background:#65d681;width:72px}.drop{flex:1;min-height:130px;border:2px dashed #52765d;border-radius:12px;background:#17231c;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px;cursor:pointer}
 .drop strong{font-size:15px;color:#a7efb8}.drop small{color:#aab9ad;margin-top:8px;overflow-wrap:anywhere}
 .drop.over{background:#203b29;border-color:#8af2a4}
@@ -30,19 +30,20 @@ button{background:#77df91;color:#102016;border:0;border-radius:7px;padding:9px 1
 .playhead{position:absolute;top:0;bottom:0;left:0;width:2px;background:#ff5252;z-index:8;pointer-events:none}.playhead-grip{position:absolute;top:0;left:-7px;width:16px;height:18px;background:#ff5252;clip-path:polygon(0 0,100% 0,100% 65%,50% 100%,0 65%);cursor:ew-resize;pointer-events:auto;touch-action:none}.playhead-time{position:absolute;top:20px;left:5px;background:#ff5252;color:#180707;border-radius:3px;padding:2px 5px;font:11px monospace;white-space:nowrap;pointer-events:none}
 .hint{font-size:11px;color:#91a394}
 audio{display:none}
-@media(max-width:700px){.v-resizer,.h-resizer{display:none}.top{flex-direction:column}.tools{width:100%;flex-direction:row}.drop{min-height:95px}.timeline{height:230px;flex-basis:230px}}
+@media(max-width:700px){.v-resizer,.h-resizer{display:none}.top{flex-direction:column}.tools{width:100%;flex:0 0 auto;flex-direction:row;padding-right:0}.drop{min-height:95px}.timeline{height:230px;flex-basis:230px}}
 </style>
 </head>
 <body>
 <div class="app">
  <div class="top">
-  <section class="preview"><canvas id="stage" width="1080" height="1350"></canvas></section>
-  <div class="v-resizer" id="colResizer" title="ডানে-বামে টেনে সাইজ পরিবর্তন করুন"></div><aside class="tools" id="tools">
+  <aside class="tools" id="tools">
    <input id="audioInput" type="file" accept="audio/*" hidden>
    <div class="drop" id="audioDrop"><strong>অডিও ফাইল আপলোড</strong><small id="audioName">এখানে অডিও দিন বা ক্লিক করুন</small></div>
    <input id="imageInput" type="file" accept="image/*" multiple hidden>
    <div class="drop" id="imageDrop"><strong>ইমেজ ড্রপ বক্স</strong><small id="imageName">ইমেজ দিন বা ক্লিক করুন</small></div>
   </aside>
+  <div class="v-resizer" id="colResizer" title="ডানে-বামে টেনে সাইজ পরিবর্তন করুন"></div>
+  <section class="preview"><canvas id="stage" width="1080" height="1350"></canvas></section>
  </div>
  <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
  <section class="timeline">
@@ -195,7 +196,7 @@ window.addEventListener('pointermove',e=>{
  if(layoutMode==='col'){
   const top=$('top')||document.querySelector('.top');
   const rect=top.getBoundingClientRect();
-  const w=Math.max(180,Math.min(520,rect.right-e.clientX-8));
+  const w=Math.max(180,Math.min(520,e.clientX-rect.left-8));
   tools.style.width=w+'px';tools.style.flexBasis=w+'px';
  }else if(layoutMode==='row'){
   const app=document.querySelector('.app'),rect=app.getBoundingClientRect();
