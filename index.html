@@ -480,7 +480,11 @@ function updateVideo(){
  if(v.provider!=='local'){hideVideo();$('videoStatus').textContent='Old embedded clip: re-import as footage';return true;}
  activeVideo=v;const el=getLocal(v);for(const other of localVideos.values())if(other!==el)other.pause();
  const r=stage.getBoundingClientRect(),p=preview.getBoundingClientRect();Object.assign(mask.style,{display:'block',visibility:'visible',background:'transparent',left:(r.left-p.left)+'px',top:(r.top-p.top)+'px',width:r.width+'px',height:r.height+'px'});
- const t=Math.max(0,Math.min(v.end-v.start-.001,currentTime-v.slot));if(el.readyState>=1&&Math.abs(el.currentTime-t)>(isPlaying?.35:.025)&&!el.seeking)el.currentTime=t;
+ const t=Math.max(0,Math.min(v.end-v.start-.001,currentTime-v.slot));
+ // During timeline scrubbing, request a seek but keep the last decoded frame on canvas.
+ if(el.readyState<2)return true;
+ if(Math.abs(el.currentTime-t)>(isPlaying?.35:.025)){if(!el.seeking)el.currentTime=t;return true;}
+ if(el.seeking)return true;
  if(isPlaying){if(el.paused)el.play().catch(()=>{});}else el.pause();
  if(el.readyState>=2){const z=v.zoom||1,scale=Math.max(stage.width/el.videoWidth,stage.height/el.videoHeight)*z,w=el.videoWidth*scale,h=el.videoHeight*scale;const lim=Math.max(0,(w-stage.width)/2);const off=Math.max(-lim,Math.min(lim,(v.offset||0)*stage.width));const x=(stage.width-w)/2+off,y=(stage.height-h)/2;ctx.drawImage(el,x,y,w,h);
  if(videoEditing===v&&mode==='image'){
@@ -580,8 +584,9 @@ $('confirmVideo').onclick=()=>{if(!sourceDuration||!clipSlot||importing)return;c
 $('closeVideo').onclick=()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceGeneration++;if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoStatus').textContent='';$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');};
 $('importVideo').onclick=async()=>{if(restoringProject||importing||!clipLocked||!clipSlot)return;const status=$('videoStatus');try{const draft=parseVideo($('videoLink').value);if(!videoDraft||videoDraft.id!==draft.id||!sourceDuration)throw Error('ভিডিও আবার লোড করুন');const start=clipStartTime,end=clipEndTime;if(!(end>start)||end-start>clipSlotLength+.0001)throw Error('Invalid clip range');const slot=clipSlot.t,index=videoBounds().indexOf(slot);if(index<0||imageAtSlot(index)||videoClips.some(v=>v.slot===slot))throw Error('নির্বাচিত Cut Slot আর খালি নেই');if(!confirm('নির্বাচিত ভিডিও অংশটি ডাউনলোড করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;importing=true;$('importVideo').disabled=true;stopPlayback();status.textContent='ভিডিও ডাউনলোড হচ্ছে...';const res=await fetch(API_BASE+'/clip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'https://www.youtube.com/watch?v='+draft.id,start,end})});const data=await res.json();if(!res.ok)throw Error(data.error||'Import failed');if(!data.url)throw Error('Server did not return a video URL');const footageURL=new URL(data.url,API_BASE).href;if(videoBounds().indexOf(slot)<0||imageAtSlot(index)||videoClips.some(v=>v.slot===slot))throw Error('Cut Slot changed during download');videoClips.push({provider:'local',url:footageURL,start,end,slot,zoom:1,offset:0});dropPreview=null;render();setPlayhead(slot);saveProject();status.textContent='Footage added to Cut Slot';clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');}catch(e){status.textContent=e instanceof TypeError?'Python Server সংযোগ পাওয়া যায়নি। Start.bat চালু করুন।':e.message;}finally{importing=false;$('importVideo').disabled=!clipLocked;}};
 function paint(){
- ctx.fillStyle='#050805';ctx.fillRect(0,0,stage.width,stage.height);
+ // Active footage paints first; while seeking, retain the previous frame instead of flashing black.
  if(updateVideo())return;
+ ctx.fillStyle='#050805';ctx.fillRect(0,0,stage.width,stage.height);
  const sortedCuts=[...cuts].filter(x=>x>0).sort((a,b)=>a-b);
  let imageIndex=0;
  for(const cut of sortedCuts){if(currentTime>=cut)imageIndex++;else break;}
@@ -1005,6 +1010,20 @@ $('importVideo').onclick=async function(){
 paint();render();restoreProject();
 })();
 </script>
+<style>
+
+/* Keep only the YouTube link field visible in the normal workspace. */
+body:not(.source-selecting) #videoPanel>strong,
+body:not(.source-selecting) #sourcePreview,
+body:not(.source-selecting) #confirmVideo,
+body:not(.source-selecting) #clipEditor,
+body:not(.source-selecting) #importVideo,
+body:not(.source-selecting) #closeVideo,
+body:not(.source-selecting) #videoStatus{display:none!important}
+body:not(.source-selecting) #videoPanel>.video-import{display:block!important}
+body:not(.source-selecting) #videoLink{display:block!important;width:100%!important}
+
+</style>
 </body>
 </html>
 <style>
