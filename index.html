@@ -253,15 +253,15 @@ body.source-selecting .clip-track input[type=range]::-moz-range-thumb{height:26p
 #clipRuler .tick.minor{height:11px!important;border-color:#606b79!important;opacity:.72!important}
 #clipRuler .tick.major{height:31px!important;border-color:#c0c8d2!important;opacity:.95!important}
 #clipRuler .tick-label{position:absolute!important;top:0!important;font-size:10px!important;line-height:13px!important;color:#c0c8d2!important;transform:translateX(-50%)!important;white-space:nowrap!important}
-#clipTrack{position:absolute!important;left:0!important;right:0!important;top:0!important;height:58px!important;margin:0!important;background:transparent!important;border:0!important;border-radius:0!important;overflow:hidden!important;touch-action:pan-y!important;z-index:4!important}
+#clipTrack{position:absolute!important;left:0!important;right:0!important;top:0!important;height:76px!important;margin:0!important;background:transparent!important;border:0!important;border-radius:0!important;overflow:hidden!important;touch-action:pan-y!important;z-index:4!important}
 #clipSelectedRange{display:none!important}
-#clipTrack input[type=range]{position:absolute!important;inset:0!important;width:100%!important;height:58px!important;margin:0!important;background:transparent!important;appearance:none!important;-webkit-appearance:none!important;pointer-events:none!important;outline:none!important}
-#clipTrack input[type=range]::-webkit-slider-runnable-track{height:58px!important;background:transparent!important;border:0!important}
-#clipTrack input[type=range]::-moz-range-track{height:58px!important;background:transparent!important;border:0!important}
-#clipTrack input[type=range]::-webkit-slider-thumb{appearance:none!important;-webkit-appearance:none!important;width:13px!important;height:48px!important;margin-top:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;pointer-events:auto!important;cursor:ew-resize!important;background:radial-gradient(circle at 50% 5px,#e47777 0 4px,transparent 4.6px),linear-gradient(#e47777,#e47777) center 9px/1.5px 39px no-repeat!important}
-#clipTrack input[type=range]::-moz-range-thumb{width:13px!important;height:48px!important;border:0!important;border-radius:0!important;box-shadow:none!important;pointer-events:auto!important;cursor:ew-resize!important;background:radial-gradient(circle at 50% 5px,#e47777 0 4px,transparent 4.6px),linear-gradient(#e47777,#e47777) center 9px/1.5px 39px no-repeat!important}
-#clipEnd::-webkit-slider-thumb{background:radial-gradient(circle at 50% 5px,#d6a66e 0 4px,transparent 4.6px),linear-gradient(#d6a66e,#d6a66e) center 9px/1.5px 39px no-repeat!important}
-#clipEnd::-moz-range-thumb{background:radial-gradient(circle at 50% 5px,#d6a66e 0 4px,transparent 4.6px),linear-gradient(#d6a66e,#d6a66e) center 9px/1.5px 39px no-repeat!important}
+#clipTrack input[type=range]{position:absolute!important;inset:0!important;width:100%!important;height:76px!important;margin:0!important;background:transparent!important;appearance:none!important;-webkit-appearance:none!important;pointer-events:none!important;outline:none!important}
+#clipTrack input[type=range]::-webkit-slider-runnable-track{height:76px!important;background:transparent!important;border:0!important}
+#clipTrack input[type=range]::-moz-range-track{height:76px!important;background:transparent!important;border:0!important}
+#clipTrack input[type=range]::-webkit-slider-thumb{appearance:none!important;-webkit-appearance:none!important;width:15px!important;height:72px!important;margin-top:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;pointer-events:auto!important;cursor:ew-resize!important;background:radial-gradient(circle at 50% 6px,#e47777 0 4.5px,transparent 5px),linear-gradient(#e47777,#e47777) center 12px/1.5px 58px no-repeat!important}
+#clipTrack input[type=range]::-moz-range-thumb{width:13px!important;height:48px!important;border:0!important;border-radius:0!important;box-shadow:none!important;pointer-events:auto!important;cursor:ew-resize!important;background:radial-gradient(circle at 50% 6px,#e47777 0 4.5px,transparent 5px),linear-gradient(#e47777,#e47777) center 12px/1.5px 58px no-repeat!important}
+#clipEnd::-webkit-slider-thumb{background:radial-gradient(circle at 50% 6px,#d6a66e 0 4.5px,transparent 5px),linear-gradient(#d6a66e,#d6a66e) center 12px/1.5px 58px no-repeat!important}
+#clipEnd::-moz-range-thumb{background:radial-gradient(circle at 50% 6px,#d6a66e 0 4.5px,transparent 5px),linear-gradient(#d6a66e,#d6a66e) center 12px/1.5px 58px no-repeat!important}
 #clipStart{z-index:6!important}#clipEnd{z-index:5!important}
 body.source-selecting #clipEditor{min-height:58px!important}
 
@@ -270,7 +270,7 @@ body.source-selecting #clipEditor{min-height:58px!important}
 <body>
 <div class="app">
  <div class="top">
-  <div class="video-import video-panel" id="videoPanel"><strong>Video Clip Import</strong><div class="video-import"><input id="videoLink" placeholder="YouTube লিংক পেস্ট করুন"><div id="sourcePreview" style="width:100%;aspect-ratio:16/9;background:#000"></div><div id="clipEditor" class="clip-editor"><div id="clipRuler" class="clip-ruler"></div><div id="clipTrack" class="clip-track"><div id="clipSelectedRange"></div><input id="clipStart" type="range" min="0" max="0" step="0.001" value="0" aria-label="Start pin"><input id="clipEnd" type="range" min="0" max="0" step="0.001" value="0" aria-label="End pin"></div></div><button id="confirmVideo" disabled>Confirm Selection</button><button id="importVideo" class="secondary" style="display:none" disabled>ইমপোর্ট</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div></div>
+  <div class="video-import video-panel" id="videoPanel"><strong>Video Clip Import</strong><div class="video-import"><input id="videoLink" placeholder="YouTube লিংক পেস্ট করুন"><div id="sourcePreview" style="width:100%;aspect-ratio:16/9;background:#000"></div><button id="confirmVideo" class="confirm-compact" disabled>Confirm Selection</button><div id="clipEditor" class="clip-editor"><div id="clipRuler" class="clip-ruler"></div><div id="clipTrack" class="clip-track"><div id="clipSelectedRange"></div><input id="clipStart" type="range" min="0" max="0" step="0.001" value="0" aria-label="Start pin"><input id="clipEnd" type="range" min="0" max="0" step="0.001" value="0" aria-label="End pin"></div></div><button id="importVideo" class="secondary" style="display:none" disabled>ইমপোর্ট</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div></div>
   <div class="v-resizer" id="videoResizer" title="ডানে-বামে টেনে Video Clip Import-এর প্রস্থ পরিবর্তন করুন"></div>
   <section class="preview"><div class="mode-switch"><button id="imageMode" aria-pressed="true">Image Mode</button><button id="editMode" aria-pressed="false">Edit Mode</button></div><img id="cropGhost" alt="" draggable="false"><button id="cropDone">✓ Done</button><canvas id="stage" width="1080" height="1350"></canvas><iframe id="videoFrame" class="video-frame" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></section>
   <div class="v-resizer" id="colResizer" title="ডানদিকের আপলোড অপশনের প্রস্থ পরিবর্তন করুন"></div>
@@ -529,7 +529,17 @@ $('clipStart').addEventListener('input',()=>{if(clipLocked)return;clipStartTime=
 $('clipEnd').addEventListener('input',()=>{if(!clipLocked)return;clipEndTime=Math.max(clipStartTime+0.033,Math.min(clipStartTime+clipSlotLength,Number($('clipEnd').value)));renderClipControls();$('importVideo').disabled=importing||clipEndTime<=clipStartTime;});
 // Hold Alt and use the mouse wheel over the ruler/clip bar to zoom smoothly.
 function zoomClipAtPointer(e){if(!sourceDuration)return;e.preventDefault();const rect=$('clipRuler').getBoundingClientRect();const x=Math.max(0,Math.min(1,(e.clientX-rect.left)/Math.max(1,rect.width)));const view=clipView(),oldSpan=view.b-view.a,anchor=view.a+x*oldSpan;const direction=e.deltaY<0?1:-1;const factor=direction>0?1.12:1/1.12;const nextZoom=Math.max(1,Math.min(10,clipZoomFactor*factor));if(Math.abs(nextZoom-clipZoomFactor)<1e-8)return;const nextSpan=sourceDuration/nextZoom;clipZoomFactor=nextZoom;clipViewCenter=anchor+(0.5-x)*nextSpan;renderClipControls();}
-for(const el of [$('clipRuler'),$('clipTrack')])el.addEventListener('wheel',e=>{if(e.altKey)zoomClipAtPointer(e);},{passive:false});
+for(const el of [$('clipRuler'),$('clipTrack')])el.addEventListener('wheel',e=>{
+ e.preventDefault();
+ if(e.altKey){zoomClipAtPointer(e);return;}
+ if(!sourceDuration||clipZoomFactor<=0)return;
+ const view=clipView(),span=view.b-view.a;
+ const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
+ const shift=(delta/Math.max(1,el.clientWidth))*span*0.85;
+ const center=(view.a+view.b)/2+shift;
+ clipViewCenter=Math.max(span/2,Math.min(sourceDuration-span/2,center));
+ renderClipControls();
+},{passive:false});
 // Frame-step selection: one arrow press moves the active pin by 1/30 second.
 document.addEventListener('keydown',e=>{if(!document.body.classList.contains('source-selecting')||!sourceDuration)return;if(e.altKey||e.ctrlKey||e.metaKey)return;const tag=(e.target?.tagName||'').toUpperCase();if(tag==='INPUT'&&e.target!==$('clipStart')&&e.target!==$('clipEnd'))return;if(tag==='TEXTAREA'||e.target?.isContentEditable)return;if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();const delta=e.key==='ArrowRight'?1/30:-1/30;if(clipLocked){clipEndTime=Math.max(clipStartTime+1/30,Math.min(clipStartTime+clipSlotLength,clipEndTime+delta));renderClipControls();$('importVideo').disabled=importing||clipEndTime<=clipStartTime;}else{clipStartTime=Math.max(0,Math.min(Math.max(0,sourceDuration-clipSlotLength),clipStartTime+delta));clipEndTime=clipStartTime+clipSlotLength;syncClip(true);}});
 window.addEventListener('resize',()=>{if(sourceDuration)renderClipControls();});
@@ -848,3 +858,12 @@ paint();render();restoreProject();
 </script>
 </body>
 </html>
+<style>
+/* Compact confirmation control above the source ruler */
+#confirmVideo.confirm-compact{display:block!important;width:max-content!important;margin:5px 0 2px auto!important;padding:4px 9px!important;min-height:0!important;font-size:10px!important;line-height:1.2!important;font-weight:500!important;border-radius:3px!important;box-shadow:none!important;opacity:.9!important}
+#clipEditor{min-height:76px!important;margin-top:0!important}
+#clipRuler{height:76px!important}
+#clipTrack input[type=range]{height:76px!important}
+#clipTrack input[type=range]::-webkit-slider-runnable-track{height:76px!important}
+#clipTrack input[type=range]::-moz-range-track{height:76px!important}
+</style>
