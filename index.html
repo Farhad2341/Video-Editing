@@ -88,10 +88,11 @@ function geometry(item){
  const iw=item.img.naturalWidth,ih=item.img.naturalHeight;
  const f=item.focus||{x:.5,y:.5};
  const fx=Math.max(0,Math.min(1,f.x))*iw;
- // Exact height fit, preserving the original aspect ratio.
- const scale=stage.height/ih;
- const x=stage.width/2-fx*scale;
- const y=0;
+ const fy=Math.max(0,Math.min(1,f.y))*ih;
+ // Fit height first, then enlarge only enough to cover the width.
+ const scale=Math.max(stage.height/ih,stage.width/iw);
+ const x=Math.min(0,Math.max(stage.width-iw*scale,stage.width/2-fx*scale));
+ const y=Math.min(0,Math.max(stage.height-ih*scale,stage.height/2-fy*scale));
  return item.manual||{scale,x,y};
 }
 function endCrop(){stopZoom();editItem=null;drag=null;preview.classList.remove('editing');ghost.removeAttribute('src');}
