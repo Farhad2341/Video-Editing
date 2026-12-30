@@ -928,6 +928,61 @@ const oldConfirmHandler=$('confirmVideo').onclick;
 $('confirmVideo').onclick=function(){if(oldConfirmHandler)oldConfirmHandler();$('confirmVideo').style.display='none';};
 $('clipStart').addEventListener('lostpointercapture',()=>{setTimeout(()=>{if(!clipLocked){$('confirmVideo').style.visibility='visible';positionConfirmAtPin();}},50);});
 
+// Use one floating action button: Confirm Selection -> Import.
+// Keep the separate lower Import button out of the layout.
+$('importVideo').style.setProperty('display','none','important');
+const confirmAction=$('confirmVideo');
+function positionActionAtActivePin(){
+ if(!sourceDuration)return;
+ const {a,b}=clipView(),span=Math.max(.001,b-a);
+ const activeTime=clipLocked?clipEndTime:clipStartTime;
+ const pct=Math.max(0,Math.min(100,100*(activeTime-a)/span));
+ confirmAction.style.left=pct+'%';
+ confirmAction.style.top='-25px';
+ confirmAction.style.transform='translateX(-50%)';
+}
+function refreshSingleAction(){
+ if(!sourceDuration)return;
+ confirmAction.textContent=clipLocked?'ইমপোর্ট':'Confirm Selection';
+ confirmAction.disabled=importing||(!clipLocked&&(!clipSlot||clipSlotLength<=0))||(clipLocked&&clipEndTime<=clipStartTime);
+ confirmAction.style.setProperty('display','block','important');
+ confirmAction.style.visibility='visible';
+ positionActionAtActivePin();
+}
+const previousConfirmClick=confirmAction.onclick;
+confirmAction.onclick=async function(){
+ if(importing)return;
+ if(!clipLocked){
+  if(previousConfirmClick)previousConfirmClick.call(this);
+  if(clipLocked){
+   this.textContent='ইমপোর্ট';
+   refreshSingleAction();
+  }
+  return;
+ }
+ // Reuse the existing, already validated download/import workflow.
+ await $('importVideo').onclick();
+};
+const previousRenderControls=renderClipControls;
+renderClipControls=function(){
+ previousRenderControls();
+ if(sourceDuration)refreshSingleAction();
+};
+const previousResetEditor=resetClipEditor;
+resetClipEditor=function(){
+ previousResetEditor();
+ confirmAction.textContent='Confirm Selection';
+ confirmAction.style.visibility='visible';
+ confirmAction.style.display='none';
+};
+$('clipEnd').addEventListener('input',refreshSingleAction);
+const originalImportHandler=$('importVideo').onclick;
+$('importVideo').onclick=async function(){
+ confirmAction.disabled=true;
+ try{return await originalImportHandler.call(this);}
+ finally{if(sourceDuration)refreshSingleAction();}
+};
+
 paint();render();restoreProject();
 })();
 </script>
@@ -982,4 +1037,9 @@ paint();render();restoreProject();
 #clipRuler .tick-label{
   color:rgba(235,239,244,.72)!important;
 }
+</style>
+
+<style>
+#importVideo{display:none!important}
+#confirmVideo.confirm-compact{z-index:20!important;white-space:nowrap!important}
 </style>
