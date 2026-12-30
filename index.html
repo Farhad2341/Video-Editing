@@ -45,27 +45,56 @@ audio{display:none}
 .video-import{border:1px solid #52765d;border-radius:8px;padding:8px;display:grid;gap:5px}.video-import input{width:100%;min-width:0;background:#101712;color:white;border:1px solid #52765d;padding:5px}.video-import button{padding:5px}.tools{overflow:auto}.video-frame{position:absolute;z-index:4;border:0;background:#000;display:none}.video-panel{flex:0 0 190px;align-content:start;margin-right:10px;overflow:auto;background:#17231c}.video-clip{background:#e7b86b;border-color:#ffe0a3;color:#211707}@media(max-width:700px){.video-panel{flex:0 0 auto;margin:0;max-height:180px}}
 .clip{cursor:pointer}.clip.selected{outline:2px solid #fff;outline-offset:-2px;box-shadow:0 0 0 2px #ff5252;z-index:3}#deleteLayer:disabled{opacity:.4;cursor:default}
 .video-panel{flex:0 0 clamp(300px,32vw,480px);min-width:240px;margin:0;min-height:0}.video-panel .video-import{min-width:0}.video-panel select{width:100%;min-width:0}#sourcePreview iframe{width:100%;height:100%}@media(max-width:1000px) and (min-width:701px){.tools{flex-basis:180px;width:180px}.overlay-tools{flex-basis:100px}.video-panel{flex-basis:280px}}@media(max-width:700px){.video-panel{flex:0 0 auto!important;width:100%!important;max-height:380px;min-width:0}.top{overflow:auto}}
+
+/* Revised workspace layout: video import left, preview center, compact tools right */
+.top{align-items:stretch;gap:8px;}
+.video-panel{order:0!important;flex:0 0 clamp(280px,25vw,390px)!important;width:clamp(280px,25vw,390px);height:100%;max-height:none;min-height:0;overflow:auto;margin:0!important;}
+#videoResizer{order:1;cursor:col-resize;}
+.preview{order:2;min-width:180px;}
+#colResizer{order:3;}
+#rightTools{order:4;flex:0 0 150px;width:150px;min-width:125px;display:flex;flex-direction:column;gap:10px;overflow:visible;padding:0;}
+#tools{display:flex;flex:0 0 auto;width:100%;min-width:0;padding:0;gap:7px;flex-direction:column;}
+#tools .drop{flex:none;min-height:52px;padding:7px;border-radius:8px;}
+#tools .drop strong{font-size:12px;}#tools .drop small{font-size:10px;margin-top:3px;}
+#overlayTools{order:0;position:relative;flex:none;width:100%;min-width:0;margin:0;padding:0;border:0;background:transparent;display:block;}
+#overlayToggle{width:100%;min-height:48px;background:#17231c;color:#a7efb8;border:1px solid #52765d;border-radius:8px;text-align:center;font-weight:700;cursor:pointer;}
+#overlayPopup{display:none;position:absolute;right:0;top:54px;width:min(270px,80vw);z-index:30;padding:10px;background:#17231c;border:1px solid #52765d;border-radius:9px;box-shadow:0 8px 24px #0009;gap:9px;}
+#overlayPopup.open{display:flex;flex-direction:column;}
+#overlayPopup .drop{min-height:55px;flex:none;padding:8px;}
+#overlayPopup label{display:flex;flex-direction:column;gap:5px;font-size:12px;}
+#overlayPopup input[type=range]{width:100%;}
+#overlayPopup output{color:#a7efb8;}
+#tools{order:1;}
+#videoResizer{flex:0 0 8px;width:8px;margin:0 2px;}
+#colResizer{flex:0 0 6px;width:6px;margin:0 2px;}
+@media(max-width:900px){#rightTools{flex-basis:125px;width:125px;min-width:110px}.video-panel{flex-basis:260px!important;width:260px;}}
+@media(max-width:700px){.top{flex-direction:column;overflow:auto}.video-panel{order:0!important;width:100%!important;flex:0 0 auto!important;max-height:none;height:auto}.preview{order:2;min-height:300px}.top #rightTools{order:3;width:100%;flex:0 0 auto;flex-direction:row;align-items:flex-start}.top #tools{flex-direction:row;flex:1}.top #tools .drop{flex:1}.top #overlayTools{width:130px;flex:0 0 130px}.v-resizer{display:none!important}#overlayPopup{right:0;left:auto}}
+
 </style>
 </head>
 <body>
 <div class="app">
  <div class="top">
-  <aside class="tools" id="tools">
-   <input id="audioInput" type="file" accept="audio/*" hidden>
-   <div class="drop" id="audioDrop"><strong>অডিও ফাইল আপলোড</strong><small id="audioName">এখানে অডিও দিন বা ক্লিক করুন</small></div>
-   <input id="imageInput" type="file" accept="image/*" multiple hidden>
-   <div class="drop" id="imageDrop"><strong>ইমেজ ড্রপ বক্স</strong><small id="imageName">ইমেজ দিন বা ক্লিক করুন</small></div>
-
-  </aside>
-  <div class="v-resizer" id="colResizer" title="ডানে-বামে টেনে সাইজ পরিবর্তন করুন"></div>
+  <div class="video-import video-panel" id="videoPanel"><strong>Video Clip Import</strong><div class="video-import"><input id="videoLink" placeholder="লিংক যুক্ত করুন"><button id="loadVideo">Load Video</button><div id="sourcePreview" style="width:100%;aspect-ratio:16/9;background:#000"></div><label>Target cut slot<select id="targetSlot"></select></label><div id="sourceScale" style="position:relative;height:32px;background:#304638;overflow:hidden"><div id="sourceRange" style="position:absolute;height:100%;background:#77df9166;pointer-events:none"></div><input id="sourceMarker" type="range" min="0" max="0" step="0.001" value="0" style="position:absolute;inset:0;width:100%;margin:0;padding:0"></div><small id="sourceTicks"></small><label>Start (s)<input id="videoStart" type="number" min="0" step="0.001" value="0"></label><label>End (auto)<input id="videoEnd" type="number" readonly value="0"></label><small id="slotInfo"></small><button id="confirmVideo">Confirm Clip</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div></div>
+  <div class="v-resizer" id="videoResizer" title="ডানে-বামে টেনে Video Clip Import-এর প্রস্থ পরিবর্তন করুন"></div>
   <section class="preview"><div class="mode-switch"><button id="imageMode" aria-pressed="true">Image Mode</button><button id="editMode" aria-pressed="false">Edit Mode</button></div><img id="cropGhost" alt="" draggable="false"><button id="cropDone">✓ Done</button><canvas id="stage" width="1080" height="1350"></canvas><iframe id="videoFrame" class="video-frame" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></section>
-  <aside class="overlay-tools" id="overlayTools">
-   <input id="overlayInput" type="file" accept="image/*" hidden>
-   <div class="drop" id="overlayDrop"><strong>Overlay Image</strong><small id="overlayName">Upload image</small></div>
-   <label>Overlay Opacity <output id="overlayValue">10%</output><input id="overlayOpacity" type="range" min="0" max="100" step="1" value="10"></label>
+  <div class="v-resizer" id="colResizer" title="ডানদিকের আপলোড অপশনের প্রস্থ পরিবর্তন করুন"></div>
+  <aside id="rightTools">
+   <aside class="overlay-tools" id="overlayTools">
+    <button id="overlayToggle" type="button">Overlay Image</button>
+    <div id="overlayPopup">
+     <input id="overlayInput" type="file" accept="image/*" hidden>
+     <div class="drop" id="overlayDrop"><strong>Overlay Image Upload</strong><small id="overlayName">Upload image</small></div>
+     <label>Overlay Opacity <output id="overlayValue">10%</output><input id="overlayOpacity" type="range" min="0" max="100" step="1" value="10"></label>
+    </div>
+   </aside>
+   <aside class="tools" id="tools">
+    <input id="audioInput" type="file" accept="audio/*" hidden>
+    <div class="drop" id="audioDrop"><strong>অডিও আপলোড</strong><small id="audioName">ফাইল নির্বাচন</small></div>
+    <input id="imageInput" type="file" accept="image/*" multiple hidden>
+    <div class="drop" id="imageDrop"><strong>ফুটেজ আপলোড</strong><small id="imageName">ইমেজ নির্বাচন</small></div>
+   </aside>
   </aside>
-  <div class="v-resizer" id="videoResizer" title="Drag to resize Video Clip Import"></div>
-   <div class="video-import video-panel" id="videoPanel"><strong>Video Clip Import</strong><div class="video-import"><input id="videoLink" placeholder="লিংক যুক্ত করুন"><button id="loadVideo">Load Video</button><div id="sourcePreview" style="width:100%;aspect-ratio:16/9;background:#000"></div><label>Target cut slot<select id="targetSlot"></select></label><div id="sourceScale" style="position:relative;height:32px;background:#304638;overflow:hidden"><div id="sourceRange" style="position:absolute;height:100%;background:#77df9166;pointer-events:none"></div><input id="sourceMarker" type="range" min="0" max="0" step="0.001" value="0" style="position:absolute;inset:0;width:100%;margin:0;padding:0"></div><small id="sourceTicks"></small><label>Start (s)<input id="videoStart" type="number" min="0" step="0.001" value="0"></label><label>End (auto)<input id="videoEnd" type="number" readonly value="0"></label><small id="slotInfo"></small><button id="confirmVideo">Confirm Clip</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div></div>
  </div>
  <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
  <section class="timeline">
@@ -503,6 +532,8 @@ function showOverlay(file,save){
 let opacityTouched=false;
 function setOverlayOpacity(value){overlayOpacity=value/100;$('overlayOpacity').value=String(value);$('overlayValue').textContent=value+'%';paint();}
 bindDrop($('overlayDrop'),$('overlayInput'),files=>{const file=files.find(f=>f.type.startsWith('image/'));if(file)showOverlay(file,true);});
+$('overlayToggle').addEventListener('click',()=>{$('overlayPopup').classList.toggle('open');});
+document.addEventListener('click',e=>{if(!$('overlayTools').contains(e.target))$('overlayPopup').classList.remove('open');});
 $('overlayOpacity').oninput=()=>{opacityTouched=true;const value=Number($('overlayOpacity').value);setOverlayOpacity(value);overlayStore('opacity',value).catch(overlaySaveError);};
 Promise.all([overlayStore('image'),overlayStore('opacity')]).then(([file,value])=>{
  if(file&&overlayVersion===0)showOverlay(file,false);
@@ -593,10 +624,10 @@ window.addEventListener('pointermove',e=>{
  if(layoutMode==='col'){
   const top=$('top')||document.querySelector('.top');
   const rect=top.getBoundingClientRect();
-  const w=Math.max(180,Math.min(520,e.clientX-rect.left-8));
-  tools.style.width=w+'px';tools.style.flexBasis=w+'px';
+  const w=Math.max(110,Math.min(240,rect.right-e.clientX-8));
+  $('rightTools').style.width=w+'px';$('rightTools').style.flexBasis=w+'px';
  }else if(layoutMode==='video'){
-  const max=Math.max(240,Math.min(800,document.querySelector('.top').clientWidth-tools.getBoundingClientRect().width-$('overlayTools').getBoundingClientRect().width-220));
+  const max=Math.max(240,Math.min(800,document.querySelector('.top').clientWidth-$('rightTools').getBoundingClientRect().width-220));
   const w=Math.max(240,Math.min(max,videoResizeWidth+videoResizeX-e.clientX));
   videoPanel.style.flexBasis=w+'px';videoPanel.style.width=w+'px';
  }else if(layoutMode==='row'){
