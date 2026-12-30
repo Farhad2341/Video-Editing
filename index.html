@@ -265,6 +265,13 @@ function paint(){
    if(fy+bgH<bh)bc.drawImage(bg,0,Math.max(0,Math.floor(fy+bgH)-1),bw,1,0,Math.floor(fy+bgH),bw,bh-Math.floor(fy+bgH));
    ctx.filter=`blur(${blurPx}px)`;
    ctx.drawImage(bg,-pad,-pad);ctx.restore();
+   // Yellow multiply overlay: background only, beneath the foreground image.
+   ctx.save();
+   ctx.globalCompositeOperation='multiply';
+   ctx.globalAlpha=0.45;
+   ctx.fillStyle='#FFD700';
+   ctx.fillRect(0,0,stage.width,stage.height);
+   ctx.restore();
     // Original slide paths with a short, smooth deceleration; zoom continues throughout.
     let dx=0,dy=0,opacity=1;
     const entryDuration=Math.min(entrySeconds,layerDuration*.25);
