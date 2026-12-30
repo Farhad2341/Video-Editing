@@ -85,9 +85,15 @@ const preview=stage.parentElement, ghost=$('cropGhost');
 function activeItem(){return dropPreview || images[cuts.filter(x=>x>0&&currentTime>=x).length];}
 function geometry(item){
  const iw=item.img.naturalWidth,ih=item.img.naturalHeight;
- const f=item.focus||{x:.5,y:.5},fx=Math.max(.01,Math.min(.99,f.x))*iw,fy=Math.max(.01,Math.min(.99,f.y))*ih;
- const scale=Math.max(stage.width/(2*Math.min(fx,iw-fx)),stage.height/(2*Math.min(fy,ih-fy)));
- return item.manual||{scale,x:stage.width/2-fx*scale,y:stage.height/2-fy*scale};
+ const f=item.focus||{x:.5,y:.5},fx=Math.max(.001,Math.min(.999,f.x))*iw,fy=Math.max(.001,Math.min(.999,f.y))*ih;
+ const cover=Math.max(stage.width/iw,stage.height/ih);
+ const centered=Math.max(stage.width/(2*Math.min(fx,iw-fx)),stage.height/(2*Math.min(fy,ih-fy)));
+ // Fit the detected subject with breathing room whenever possible, without exposing blank canvas.
+ const subjectFit=f.w&&f.h?Math.min(stage.width*.90/(f.w*iw),stage.height*.90/(f.h*ih)):Infinity;
+ const scale=Math.max(cover,Math.min(centered,Math.max(cover,subjectFit),cover*3));
+ const x=Math.min(0,Math.max(stage.width-iw*scale,stage.width/2-fx*scale));
+ const y=Math.min(0,Math.max(stage.height-ih*scale,stage.height/2-fy*scale));
+ return item.manual||{scale,x,y};
 }
 function endCrop(){editItem=null;drag=null;preview.classList.remove('editing');ghost.removeAttribute('src');}
 function updateGhost(item,g){
@@ -112,26 +118,36 @@ function updatePlayButton(){$('playToggle').textContent=isPlaying?'⏸ Pause':'�
 function stopPlayback(){isPlaying=false;if(rafId)cancelAnimationFrame(rafId);rafId=0;if(audioURL&&!audio.paused)audio.pause();updatePlayButton()}
 function playbackFrame(now){if(!isPlaying)return;if(!audioURL){if(lastFrame)currentTime+=(now-lastFrame)/1000;lastFrame=now;setPlayhead(currentTime,false);if(currentTime>=duration){stopPlayback();return}}rafId=requestAnimationFrame(playbackFrame)}
 function togglePlayback(){endCrop();if(isPlaying){stopPlayback();return}if(currentTime>=duration)setPlayhead(0);isPlaying=true;updatePlayButton();if(audioURL){audio.currentTime=currentTime;audio.play().catch(()=>stopPlayback())}else{lastFrame=0;rafId=requestAnimationFrame(playbackFrame)}}
-// Detect faces when supported; otherwise estimate the visual focal point.
+// Optional AI object detection, with offline visual saliency fallback.
+let detectorPromise;
+function getDetector(){
+ if(!detectorPromise)detectorPromise=(async()=>{
+  const tf=await import('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/+esm');
+  await tf.ready();
+  const coco=await import('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/+esm');
+  return coco.load({base:'lite_mobilenet_v2'});
+ })().catch(()=>null);
+ return detectorPromise;
+}
 async function findFocus(img){
  const w=img.naturalWidth,h=img.naturalHeight;
- if('FaceDetector' in window){try{
-  const faces=await new FaceDetector({fastMode:true,maxDetectedFaces:10}).detect(img);
-  if(faces.length){const b=faces.map(f=>f.boundingBox);return {x:(Math.min(...b.map(r=>r.x))+Math.max(...b.map(r=>r.x+r.width)))/(2*w),y:(Math.min(...b.map(r=>r.y))+Math.max(...b.map(r=>r.y+r.height)))/(2*h)};}
- }catch(e){}}
+ const box=(x,y,bw,bh)=>({x:(x+bw/2)/w,y:(y+bh/2)/h,w:bw/w,h:bh/h});
  try{
-  const c=document.createElement('canvas');c.width=96;c.height=96;
-  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0,96,96);
-  const d=g.getImageData(0,0,96,96).data;let sx=0,sy=0,total=0;
-  const lum=i=>.299*d[i]+.587*d[i+1]+.114*d[i+2];
-  for(let y=2;y<94;y++)for(let x=2;x<94;x++){
-   const i=(y*96+x)*4;if(d[i+3]<128)continue;
-   const edge=Math.abs(lum(i+4)-lum(i-4))+Math.abs(lum(i+384)-lum(i-384));
-   const sat=Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2]);
-   const weight=(edge+sat*.15)**2;
-   sx+=x*weight;sy+=y*weight;total+=weight;
+  const model=await Promise.race([getDetector(),new Promise(r=>setTimeout(()=>r(null),5000))]);
+  if(model){const objects=await model.detect(img,20,.45);
+   if(objects.length){objects.sort((a,b)=>score(b)-score(a));function score(o){return o.score*Math.sqrt(o.bbox[2]*o.bbox[3])*(o.class==='person'?1.2:1)}
+    return box(...objects[0].bbox);
+   }
   }
-  if(total)return {x:sx/total/95,y:sy/total/95};
+ }catch(e){}
+ if('FaceDetector' in window){try{const faces=await new FaceDetector({fastMode:true,maxDetectedFaces:10}).detect(img);if(faces.length){const b=faces.sort((a,b)=>b.boundingBox.width*b.boundingBox.height-a.boundingBox.width*a.boundingBox.height)[0].boundingBox;return box(b.x,b.y,b.width,b.height)}}catch(e){}}
+ try{
+  const c=document.createElement('canvas');c.width=96;c.height=96;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0,96,96);const d=g.getImageData(0,0,96,96).data;
+  const lum=i=>.299*d[i]+.587*d[i+1]+.114*d[i+2];let bg=[0,0,0],n=0;
+  for(let y=0;y<96;y++)for(let x=0;x<96;x++)if(x<4||x>91||y<4||y>91){let i=(y*96+x)*4;for(let k=0;k<3;k++)bg[k]+=d[i+k];n++}bg=bg.map(v=>v/n);
+  let weights=new Float64Array(9216),total=0,sx=0,sy=0;
+  for(let y=2;y<94;y++)for(let x=2;x<94;x++){let i=(y*96+x)*4;if(d[i+3]<128)continue;let edge=Math.abs(lum(i+4)-lum(i-4))+Math.abs(lum(i+384)-lum(i-384));let contrast=Math.hypot(d[i]-bg[0],d[i+1]-bg[1],d[i+2]-bg[2]);let v=(edge*.65+contrast*.35)**2;weights[y*96+x]=v;total+=v;sx+=x*v;sy+=y*v;}
+  if(total){const quant=(axis,q)=>{let sum=0;for(let a=0;a<96;a++){for(let b=0;b<96;b++)sum+=weights[axis?a*96+b:b*96+a];if(sum>=total*q)return a/95}return 1};return {x:sx/total/95,y:sy/total/95,w:quant(0,.9)-quant(0,.1),h:quant(1,.9)-quant(1,.1)}}
  }catch(e){}
  return {x:.5,y:.5};
 }
@@ -167,7 +183,7 @@ function addImages(files){
   const url=URL.createObjectURL(file),img=new Image();
   const item={name:file.name,url,img,focus:{x:.5,y:.5}};
   images.push(item);
-  img.onload=async()=>{item.focus=await findFocus(img);render();if(item===images[images.length-1]&&!isPlaying){dropPreview=item;paint()}};img.src=url;
+  img.onload=async()=>{if(item===images[images.length-1]&&!isPlaying){dropPreview=item;paint()}render();item.focus=await findFocus(img);if(!item.manual)paint()};img.src=url;
  });
  $('imageName').textContent=images.length?`${images.length}টি ইমেজ যোগ হয়েছে`:'ইমেজ দিন বা ক্লিক করুন';
  paint();render();
