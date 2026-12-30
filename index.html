@@ -40,6 +40,7 @@ audio{display:none}
 @media(max-width:700px){.v-resizer,.h-resizer{display:none}.top{flex-direction:column}.tools{width:100%;flex:0 0 auto;flex-direction:row;padding-right:0}.drop{min-height:95px}.timeline{height:230px;flex-basis:230px}}
 .track-area,.track-area *,.timeline-head,.drop{-webkit-user-select:none;user-select:none;}
 .mode-switch{position:absolute;top:10px;left:10px;z-index:5;display:flex;gap:5px;background:#101712;padding:5px;border-radius:8px}.mode-switch button[aria-pressed="false"]{background:#304638;color:#edf5ee}.speed-control{display:flex;align-items:center;gap:7px;white-space:nowrap}.speed-control input{width:100px}.timeline-head{flex-wrap:wrap}.animated-clip{background:#b5a0ef;border-color:#d8caff}
+.track-area{overscroll-behavior:contain;scrollbar-color:#52765d #0c130e;scrollbar-width:thin;}
 </style>
 </head>
 <body>
@@ -139,7 +140,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&editItem){endCrop()
 new ResizeObserver(()=>{if(editItem)paint()}).observe(stage);
 
 function formatClock(t){const ms=Math.floor(Math.max(0,t)*1000);const hh=Math.floor(ms/3600000),mm=Math.floor(ms/60000)%60,ss=Math.floor(ms/1000)%60,mmm=ms%1000;return [String(hh).padStart(2,'0'),String(mm).padStart(2,'0'),String(ss).padStart(2,'0')].join(':')+'.'+String(mmm).padStart(3,'0')}
-function setPlayhead(t,syncAudio=true){endCrop();dropPreview=null;currentTime=Math.max(0,Math.min(duration||30,t));$('playhead').style.left=(currentTime*SCALE)+'px';$('playheadTime').textContent=currentTime.toFixed(2)+'s';$('playClock').textContent=formatClock(currentTime);paint();if(syncAudio&&audioURL){try{if(Math.abs(audio.currentTime-currentTime)>0.08)audio.currentTime=currentTime}catch(e){}}}
+function setPlayhead(t,syncAudio=true){endCrop();dropPreview=null;currentTime=Math.max(0,Math.min(duration||30,t));$('playhead').style.left=(currentTime*SCALE)+'px';$('playheadTime').textContent=currentTime.toFixed(2)+'s';$('playClock').textContent=formatClock(currentTime);paint();if(isPlaying&&!syncAudio)followTimeline();if(syncAudio&&audioURL){try{if(Math.abs(audio.currentTime-currentTime)>0.08)audio.currentTime=currentTime}catch(e){}}}
 function updatePlayButton(){$('playToggle').textContent=isPlaying?'⏸ Pause':'▶ Play'}
 function stopPlayback(){isPlaying=false;if(rafId)cancelAnimationFrame(rafId);rafId=0;if(audioURL&&!audio.paused)audio.pause();updatePlayButton()}
 function playbackFrame(now){if(!isPlaying)return;if(audioURL){setPlayhead(audio.currentTime,false);}else{if(lastFrame)currentTime+=(now-lastFrame)/1000;lastFrame=now;setPlayhead(currentTime,false);if(currentTime>=duration){stopPlayback();return}}rafId=requestAnimationFrame(playbackFrame)}
@@ -228,7 +229,7 @@ function paint(){
    const zoomDuration=layerDuration-slideDuration;
    const zoomProgress=progress;
    const startScale=Math.max(0.05,maxScale-(speed/100)*zoomDuration);
-   const preset=imageIndex%10;
+   const preset=imageIndex%9;
    const fifth=preset===4;
     const introDuration=Math.min(0.3,layerDuration*0.5);
     const introProgress=introDuration>0?Math.min(1,elapsed/introDuration):1;
@@ -271,13 +272,11 @@ function paint(){
     dy=(preset===2?-travelY:preset===3?travelY:0)*(1-slideEase);
    }else if(preset===5){ // Soft focus-free dissolve and push
     opacity=1-remain; z*=1-.12*remain;
-   }else if(preset===6){ // Restrained diagonal drift
-    dx=-stage.width*.12*remain;dy=stage.height*.09*remain;opacity=1-remain;
-   }else if(preset===7){ // Editorial horizontal reveal
+   }else if(preset===6){ // Editorial horizontal reveal
     reveal=1-remain;
-   }else if(preset===8){ // Gentle pull-back into continuous push
+   }else if(preset===7){ // Gentle pull-back into continuous push
     z=Math.min(maxScale,z*(1+.08*remain));opacity=1-remain;
-   }else if(preset===9){ // Subtle angled rise
+   }else if(preset===8){ // Subtle angled rise
     dy=stage.height*.12*remain;rotation=3*Math.PI/180*remain;opacity=1-remain;
    }
    const w=frame.w*z,h=frame.h*z;
@@ -333,7 +332,7 @@ function addImages(files){
  paint();render();
 }
 function render(){
- const scale=SCALE, total=Math.max(duration, ...cuts, 1), width=Math.max(900,total*scale);
+ const scale=SCALE, total=Math.max(duration, ...cuts, 1), width=Math.max(900,total*scale+90);
  $('tracks').style.width=width+'px';$('ruler').style.width=width+'px';
  $('ruler').innerHTML='';
  for(let t=0;t<=total;t+=5){const tick=document.createElement('span');tick.textContent=t+'s';tick.style.position='absolute';tick.style.left=(t*scale+6)+'px';tick.style.top='6px';$('ruler').append(tick)}
@@ -343,7 +342,7 @@ function render(){
  images.forEach((im,i)=>{
   const start=points[i]??total,end=points[i+1]??total;
   if(start>=total)return;
-  const clip=document.createElement('div');clip.className=mode==='edit'?'clip animated-clip':'clip';clip.style.left=(start*scale)+'px';clip.style.width=Math.max(24,(end-start)*scale-3)+'px';clip.textContent=(mode==='edit'?['Right Slide','Left Slide','Top Slide','Bottom Slide','Rotation Zoom','Soft Dissolve','Diagonal Drift','Editorial Reveal','Gentle Pull-back','Angled Rise'][i%10]+' | ':'')+im.name;$('imageTrack').append(clip);
+  const clip=document.createElement('div');clip.className=mode==='edit'?'clip animated-clip':'clip';clip.style.left=(start*scale)+'px';clip.style.width=Math.max(24,(end-start)*scale-3)+'px';clip.textContent=(mode==='edit'?['Right Slide','Left Slide','Top Slide','Bottom Slide','Rotation Zoom','Soft Dissolve','Editorial Reveal','Gentle Pull-back','Angled Rise'][i%9]+' | ':'')+im.name;$('imageTrack').append(clip);
  });
  if(audioURL){const clip=document.createElement('div');clip.className='clip audio-clip';clip.style.left='0px';clip.style.width=(duration*scale)+'px';clip.textContent='Audio: '+$('audioName').textContent;$('audioTrack').append(clip)}
  cuts.forEach(t=>{for(const track of [$('imageTrack'),$('audioTrack')]){const m=document.createElement('div');m.className='marker';m.style.left=(t*scale)+'px';track.append(m)}});
@@ -352,6 +351,31 @@ function render(){
 
 // Timeline playhead: drag the red handle or click anywhere on the timeline.
 const trackArea=$('trackArea'),playheadGrip=$('playheadGrip');
+let scrollTarget=null,scrollFrame=0,manualScrollUntil=0;
+function stopTimelineScroll(){if(scrollFrame)cancelAnimationFrame(scrollFrame);scrollFrame=0;scrollTarget=null;}
+function maxTimelineScroll(){return Math.max(0,trackArea.scrollWidth-trackArea.clientWidth);}
+function followTimeline(){
+ if(draggingPlayhead||performance.now()<manualScrollUntil)return;
+ const x=currentTime*SCALE,left=trackArea.scrollLeft,w=trackArea.clientWidth;
+ if(x>=left+w-24||x<left){stopTimelineScroll();trackArea.scrollLeft=Math.max(0,Math.min(maxTimelineScroll(),x-24));}
+}
+function animateTimelineScroll(){
+ scrollFrame=0;if(scrollTarget===null)return;
+ const delta=scrollTarget-trackArea.scrollLeft;
+ if(Math.abs(delta)<1){trackArea.scrollLeft=scrollTarget;scrollTarget=null;return;}
+ trackArea.scrollLeft+=Math.sign(delta)*Math.max(1,Math.abs(delta)*.22);
+ scrollFrame=requestAnimationFrame(animateTimelineScroll);
+}
+trackArea.addEventListener('wheel',e=>{
+ if(e.ctrlKey)return;
+ e.preventDefault();manualScrollUntil=performance.now()+1500;
+ const raw=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
+ const delta=raw*(e.deltaMode===1?16:e.deltaMode===2?trackArea.clientWidth:1);
+ scrollTarget=Math.max(0,Math.min(maxTimelineScroll(),(scrollTarget??trackArea.scrollLeft)+delta));
+ if(!scrollFrame)scrollFrame=requestAnimationFrame(animateTimelineScroll);
+},{passive:false});
+trackArea.addEventListener('pointerdown',()=>{stopTimelineScroll();manualScrollUntil=performance.now()+500;},true);
+
 function timeFromPointer(e){const r=trackArea.getBoundingClientRect();return Math.max(0,(e.clientX-r.left+trackArea.scrollLeft)/SCALE)}
 let draggingPlayhead=false;
 playheadGrip.addEventListener('pointerdown',e=>{draggingPlayhead=true;playheadGrip.setPointerCapture(e.pointerId);e.preventDefault();e.stopPropagation();setPlayhead(timeFromPointer(e))});
