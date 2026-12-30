@@ -103,6 +103,19 @@ function updateGhost(item,g){
 }
 function toggleCrop(){if(editItem){endCrop();paint();return;}const item=activeItem();if(!item?.img.naturalWidth)return;stopPlayback();editItem=item;preview.classList.add('editing');paint();}
 stage.addEventListener('dblclick',toggleCrop);$('cropDone').addEventListener('click',()=>{endCrop();paint()});
+// Center-based wheel zoom, active only in crop mode.
+preview.addEventListener('wheel',e=>{
+ if(!editItem)return;
+ e.preventDefault();
+ const g=geometry(editItem), iw=editItem.img.naturalWidth, ih=editItem.img.naturalHeight;
+ const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?stage.clientHeight:1);
+ const base=stage.height/ih;
+ const scale=Math.max(base*.1,Math.min(base*20,g.scale*Math.exp(-delta*.0015)));
+ const ratio=scale/g.scale;
+ const cx=g.x+iw*g.scale/2, cy=g.y+ih*g.scale/2;
+ editItem.manual={scale,x:cx-iw*scale/2,y:cy-ih*scale/2};
+ drag=null;paint();
+},{passive:false});
 for(const el of [stage,ghost]){
  el.addEventListener('pointerdown',e=>{if(!editItem||e.button!==0)return;const g=geometry(editItem);drag={id:e.pointerId,x:e.clientX,y:e.clientY,g:{...g}};el.setPointerCapture(e.pointerId);});
  el.addEventListener('pointermove',e=>{if(!drag||!editItem||drag.id!==e.pointerId)return;const g=drag.g;editItem.manual={scale:g.scale,x:g.x+(e.clientX-drag.x)*stage.width/stage.clientWidth,y:g.y+(e.clientY-drag.y)*stage.height/stage.clientHeight};paint();});
