@@ -319,7 +319,8 @@ body.source-selecting #clipEditor{min-height:58px!important}
 const $=id=>document.getElementById(id), stage=$('stage'),ctx=stage.getContext('2d');
 const audio=$('audio'),audioInput=$('audioInput'),imageInput=$('imageInput');
 let audioFile=null, audioURL='',images=[],cuts=[],duration=30,currentTime=0,isPlaying=false,rafId=0,lastFrame=0;
-const SCALE=70;
+let timelineScale=70;
+const MIN_TIMELINE_SCALE=18, MAX_TIMELINE_SCALE=280;
 const PRESETS=["Right Slide","Left Slide","Top Slide","Bottom Slide","Rotation Zoom","Diagonal Glide","Precision Slide"];
 let dropPreview=null, editItem=null, drag=null;
 const entrySeconds=0.50;
@@ -381,7 +382,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&editItem){endCrop()
 new ResizeObserver(()=>{if(editItem||videoEditing)paint()}).observe(stage);
 
 function formatClock(t){const ms=Math.floor(Math.max(0,t)*1000);const hh=Math.floor(ms/3600000),mm=Math.floor(ms/60000)%60,ss=Math.floor(ms/1000)%60,mmm=ms%1000;return [String(hh).padStart(2,'0'),String(mm).padStart(2,'0'),String(ss).padStart(2,'0')].join(':')+'.'+String(mmm).padStart(3,'0')}
-function setPlayhead(t,syncAudio=true){if(videoEditing&&syncAudio)finishVideoEdit();endCrop();dropPreview=null;currentTime=Math.max(0,Math.min(duration||30,t));$('playhead').style.left=(currentTime*SCALE)+'px';$('playheadTime').textContent=currentTime.toFixed(2)+'s';$('playClock').textContent=formatClock(currentTime);paint();if(isPlaying&&!syncAudio)followTimeline();if(syncAudio&&audioURL){try{if(Math.abs(audio.currentTime-currentTime)>0.08)audio.currentTime=currentTime}catch(e){}}}
+function setPlayhead(t,syncAudio=true){if(videoEditing&&syncAudio)finishVideoEdit();endCrop();dropPreview=null;currentTime=Math.max(0,Math.min(duration||30,t));$('playhead').style.left=(currentTime*timelineScale)+'px';$('playheadTime').textContent=currentTime.toFixed(2)+'s';$('playClock').textContent=formatClock(currentTime);paint();if(isPlaying&&!syncAudio)followTimeline();if(syncAudio&&audioURL){try{if(Math.abs(audio.currentTime-currentTime)>0.08)audio.currentTime=currentTime}catch(e){}}}
 function updatePlayButton(){$('playToggle').textContent=isPlaying?'⏸ Pause':'▶ Play'}
 function stopPlayback(){isPlaying=false;if(rafId)cancelAnimationFrame(rafId);rafId=0;if(audioURL&&!audio.paused)audio.pause();updatePlayButton();paint()}
 function playbackFrame(now){if(!isPlaying)return;if(audioURL){setPlayhead(audio.currentTime,false);}else{if(lastFrame)currentTime+=(now-lastFrame)/1000;lastFrame=now;setPlayhead(currentTime,false);if(currentTime>=duration){stopPlayback();return}}rafId=requestAnimationFrame(playbackFrame)}
@@ -720,7 +721,7 @@ function addImages(files,save=true,record=null){
  paint();render();if(save)saveProject();
 }
 function render(){
- const scale=SCALE, total=Math.max(duration, ...cuts, 1), width=Math.max(900,total*scale+90);
+ const scale=timelineScale, total=Math.max(duration, ...cuts, 1), width=Math.max(900,total*scale+90);
  $('tracks').style.width=width+'px';$('ruler').style.width=width+'px';
  $('ruler').innerHTML='';
  for(let t=0;t<=total;t+=5){const tick=document.createElement('span');tick.textContent=t+'s';tick.style.position='absolute';tick.style.left=(t*scale+6)+'px';tick.style.top='6px';$('ruler').append(tick)}
@@ -747,27 +748,42 @@ function stopTimelineScroll(){if(scrollFrame)cancelAnimationFrame(scrollFrame);s
 function maxTimelineScroll(){return Math.max(0,trackArea.scrollWidth-trackArea.clientWidth);}
 function followTimeline(){
  if(draggingPlayhead||performance.now()<manualScrollUntil)return;
- const x=currentTime*SCALE,left=trackArea.scrollLeft,w=trackArea.clientWidth;
+ const x=currentTime*timelineScale,left=trackArea.scrollLeft,w=trackArea.clientWidth;
  if(x>=left+w-24||x<left){stopTimelineScroll();trackArea.scrollLeft=Math.max(0,Math.min(maxTimelineScroll(),x-24));}
 }
 function animateTimelineScroll(){
  scrollFrame=0;if(scrollTarget===null)return;
  const delta=scrollTarget-trackArea.scrollLeft;
- if(Math.abs(delta)<1){trackArea.scrollLeft=scrollTarget;scrollTarget=null;return;}
- trackArea.scrollLeft+=Math.sign(delta)*Math.max(1,Math.abs(delta)*.22);
+ if(Math.abs(delta)<0.35){trackArea.scrollLeft=scrollTarget;scrollTarget=null;return;}
+ trackArea.scrollLeft+=delta*0.14;
  scrollFrame=requestAnimationFrame(animateTimelineScroll);
+}
+function zoomTimelineAtPointer(e){
+ const rect=trackArea.getBoundingClientRect();
+ const px=Math.max(0,Math.min(trackArea.clientWidth,e.clientX-rect.left));
+ const anchorTime=(trackArea.scrollLeft+px)/timelineScale;
+ const factor=e.deltaY>0?0.90:1/0.90;
+ const next=Math.max(MIN_TIMELINE_SCALE,Math.min(MAX_TIMELINE_SCALE,timelineScale*factor));
+ if(Math.abs(next-timelineScale)<0.001)return;
+ timelineScale=next;render();
+ trackArea.scrollLeft=Math.max(0,anchorTime*timelineScale-px);
+ if(scrollTarget!==null)scrollTarget=trackArea.scrollLeft;
 }
 trackArea.addEventListener('wheel',e=>{
  if(e.ctrlKey)return;
- e.preventDefault();manualScrollUntil=performance.now()+1500;
+ e.preventDefault();manualScrollUntil=performance.now()+900;
  const raw=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
- const delta=raw*(e.deltaMode===1?16:e.deltaMode===2?trackArea.clientWidth:1);
- scrollTarget=Math.max(0,Math.min(maxTimelineScroll(),(scrollTarget??trackArea.scrollLeft)+delta));
+ const unit=e.deltaMode===1?14:e.deltaMode===2?trackArea.clientWidth:1;
+ if(e.altKey){zoomTimelineAtPointer(e);return;}
+ // Gentle, capped pan: small wheel motions produce small horizontal movement.
+ const delta=Math.max(-90,Math.min(90,raw*unit*0.24));
+ const base=scrollTarget===null?trackArea.scrollLeft:scrollTarget;
+ scrollTarget=Math.max(0,Math.min(maxTimelineScroll(),base+delta));
  if(!scrollFrame)scrollFrame=requestAnimationFrame(animateTimelineScroll);
 },{passive:false});
 trackArea.addEventListener('pointerdown',()=>{stopTimelineScroll();manualScrollUntil=performance.now()+500;},true);
 
-function timeFromPointer(e){const r=trackArea.getBoundingClientRect();return Math.max(0,(e.clientX-r.left+trackArea.scrollLeft)/SCALE)}
+function timeFromPointer(e){const r=trackArea.getBoundingClientRect();return Math.max(0,(e.clientX-r.left+trackArea.scrollLeft)/timelineScale)}
 let draggingPlayhead=false;
 playheadGrip.addEventListener('pointerdown',e=>{draggingPlayhead=true;playheadGrip.setPointerCapture(e.pointerId);e.preventDefault();e.stopPropagation();setPlayhead(timeFromPointer(e))});
 playheadGrip.addEventListener('pointermove',e=>{if(draggingPlayhead)setPlayhead(timeFromPointer(e))});
@@ -1080,4 +1096,10 @@ body:not(.source-selecting) #videoLink{display:block!important;width:100%!import
 <style>
 #importVideo{display:none!important}
 #confirmVideo.confirm-compact{z-index:20!important;white-space:nowrap!important}
+</style>
+
+<style>
+/* Timeline controls: neutral hover cursor; drag remains available by press-and-hold. */
+#playhead,#playheadGrip{cursor:default!important}
+#playheadGrip:active{cursor:default!important}
 </style>
