@@ -1470,7 +1470,7 @@ function stageCtxSave(){ctx.save();}
 // Text animation defaults. Character interval is adjustable in the Text editor.
 const TEXT_FADE_DURATION_MS=175;
 const TEXT_FONT_SIZE=50;
-const TEXT_VERTICAL_POSITION=.85;
+const TEXT_VERTICAL_POSITION={FB:.80,YT:.85};
 const TEXT_LINE_SPACING=1.50;
 const TEXT_BACKGROUND_OPACITY=.76;
 const TEXT_WHITE='#FFFFFF';
@@ -1498,7 +1498,8 @@ function paintTextLayer(){
  const box=textBoxAtSlot(slot);if(!box||!box.text?.trim())return;
  const rawText=box.text.replace(/\r/g,'');
  const paragraphs=rawText.split('\n');
- const maxWidth=stage.width*.86,fontSize=TEXT_FONT_SIZE;
+ const textCanvasWidth=canvasFormat==='YT'?1920:stage.width;
+ const maxWidth=textCanvasWidth*.86,fontSize=TEXT_FONT_SIZE;
  const lineHeight=fontSize*TEXT_LINE_SPACING,padX=fontSize*.25,padY=fontSize*.13,radius=fontSize*.12;
  const charInterval=getTextCharInterval(),elapsedMs=Math.max(0,(currentTime-slot)*1000);
  ctx.save();ctx.font=`600 ${fontSize}px Kalpurush, 'Noto Sans Bengali', sans-serif`;
@@ -1562,7 +1563,8 @@ function paintTextLayer(){
  if(!nonEmpty.length){ctx.restore();return;}
  // Pin the first line to the configured vertical position. Additional lines
  // are added only below it; the anchor never shifts upward as text grows.
- const anchorY=stage.height*TEXT_VERTICAL_POSITION;
+ const verticalPosition=canvasFormat==='YT'?TEXT_VERTICAL_POSITION.YT:TEXT_VERTICAL_POSITION.FB;
+ const anchorY=stage.height*verticalPosition;
  const maxLines=Math.max(1,Math.floor((stage.height-anchorY-lineHeight/2)/lineHeight)+1);
  const displayLines=nonEmpty.slice(0,maxLines);
  const firstY=anchorY;
