@@ -276,6 +276,8 @@ body.source-selecting #clipEditor{min-height:58px!important}
 .video-history-card img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:3px;background:#11151a}
 .video-history-card span{font-size:10px;line-height:1.35;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #videoHistory:empty{display:none}
+/* Keep saved links in the normal workspace, not in the active video preview. */
+body.source-selecting #videoHistory{display:none!important}
 @media(max-width:700px){#videoHistory{grid-template-columns:repeat(2,minmax(0,1fr));max-height:210px}}
 </style>
 
@@ -748,11 +750,15 @@ function updateVideo(){
    const bgW=vw*bgScale,bgH=vh*bgScale;
    const bgX=(stage.width-bgW)/2,bgY=(stage.height-bgH)/2;
    const blurPx=25*stage.width/1080; // 50% blur strength, scaled to the 1920px canvas.
+   ctx.fillStyle='#050805';ctx.fillRect(0,0,stage.width,stage.height);
    ctx.save();
    ctx.filter=`blur(${blurPx}px)`;
    const bleed=Math.ceil(blurPx*2.5);
    ctx.drawImage(el,bgX-bleed,bgY-bleed,bgW+bleed*2,bgH+bleed*2);
    ctx.restore();
+   // Gold Multiply between blurred video background and sharp foreground.
+   ctx.save();ctx.globalCompositeOperation='multiply';ctx.globalAlpha=1;
+   ctx.fillStyle='#FFD700';ctx.fillRect(0,0,stage.width,stage.height);ctx.restore();
    // Build the foreground from the same 1080x1350 framing currently used by FB.
    const fbState=videoCropState(v),fbZoom=fbState.zoom||1;
    const fbScale=Math.max(1080/vw,1350/vh)*fbZoom;
