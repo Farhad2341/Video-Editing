@@ -711,13 +711,32 @@ function updateScriptSelection(){
  if(start===end||!scriptArea.value.slice(start,end).trim()){hideScriptConfirm();return;}
  const cs=getComputedStyle(scriptArea),rect=scriptArea.getBoundingClientRect(),wrapRect=scriptWrap.getBoundingClientRect();
  scriptConfirm.style.display='block';scriptConfirm.style.visibility='hidden';
- Object.assign(scriptMirror.style,{boxSizing:cs.boxSizing,width:rect.width+'px',font:cs.font,fontFamily:cs.fontFamily,fontSize:cs.fontSize,fontWeight:cs.fontWeight,fontStyle:cs.fontStyle,letterSpacing:cs.letterSpacing,lineHeight:cs.lineHeight,padding:cs.padding,border:cs.border,borderWidth:cs.borderWidth});
+ // Mirror the textarea's exact text metrics and content box so the marker
+ // follows the real selection endpoint, including wrapped Bengali lines.
+ Object.assign(scriptMirror.style,{
+  position:'fixed',left:rect.left+'px',top:rect.top+'px',visibility:'hidden',pointerEvents:'none',
+  display:'block',boxSizing:cs.boxSizing,width:rect.width+'px',height:rect.height+'px',
+  font:cs.font,fontFamily:cs.fontFamily,fontSize:cs.fontSize,fontWeight:cs.fontWeight,fontStyle:cs.fontStyle,
+  letterSpacing:cs.letterSpacing,lineHeight:cs.lineHeight,padding:cs.padding,border:cs.border,
+  borderWidth:cs.borderWidth,borderStyle:cs.borderStyle,borderColor:'transparent',
+  whiteSpace:'pre-wrap',overflowWrap:'break-word',wordBreak:cs.wordBreak,
+  textIndent:cs.textIndent,textAlign:cs.textAlign,textTransform:cs.textTransform,
+  tabSize:cs.tabSize,overflow:'hidden',margin:'0'
+ });
  scriptMirror.replaceChildren(document.createTextNode(scriptArea.value.slice(0,end)));
- const marker=document.createElement('span');marker.textContent='\u200b';scriptMirror.append(marker);
+ const marker=document.createElement('span');
+ marker.textContent='\u200b';
+ Object.assign(marker.style,{display:'inline-block',width:'2px',height:cs.lineHeight==='normal'?cs.fontSize:cs.lineHeight,verticalAlign:'baseline',padding:'0',margin:'0',border:'0'});
+ scriptMirror.append(marker);
  const mr=marker.getBoundingClientRect();
- // Anchor the small action beside the exact end of the selected text.
- const left=Math.max(0,Math.min(wrapRect.width-scriptConfirm.offsetWidth,mr.left-rect.left-scriptArea.scrollLeft));
- const top=Math.max(0,Math.min(wrapRect.height-scriptConfirm.offsetHeight,mr.bottom-rect.top-scriptArea.scrollTop));
+ const buttonW=scriptConfirm.offsetWidth,buttonH=scriptConfirm.offsetHeight;
+ // Place Confirm immediately beside the final selected character/word,
+ // not at a fixed toolbar location. Account for the textarea's scroll.
+ let left=mr.left-wrapRect.left-scriptArea.scrollLeft+2;
+ let top=mr.top-wrapRect.top-scriptArea.scrollTop-buttonH-3;
+ left=Math.max(0,Math.min(Math.max(0,wrapRect.width-buttonW),left));
+ if(top<0)top=Math.min(wrapRect.height-buttonH,mr.bottom-wrapRect.top-scriptArea.scrollTop+2);
+ top=Math.max(0,Math.min(Math.max(0,wrapRect.height-buttonH),top));
  scriptConfirm.style.left=left+'px';scriptConfirm.style.top=top+'px';scriptConfirm.style.visibility='visible';
 }
 scriptArea.addEventListener('pointerdown',()=>{scriptPointerSelecting=true;hideScriptConfirm();});
