@@ -316,15 +316,16 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 
 
 <style>
-/* Keep the left editor column within the upper workspace, ending level with the timeline top. */
+/* Place the editor BELOW the source-import area: its TOP edge aligns with the timeline TOP edge. */
 @media (min-width:651px){
-  #videoPanel{grid-row:1!important;min-height:0!important;height:100%!important;overflow:hidden!important}
+  #videoPanel{grid-row:1 / 3!important;position:relative!important;align-self:stretch!important;min-height:0!important;height:100%!important;overflow:visible!important}
   #videoPanel>.video-import{flex:0 0 auto!important;min-height:0!important}
-  #textEditorPanel{flex:1 1 0!important;min-height:0!important;height:auto!important;max-height:100%!important}
+  #textEditorPanel{position:absolute!important;left:9px!important;right:9px!important;top:calc(100% - var(--timeline-h,390px) - 8px)!important;bottom:0!important;width:auto!important;height:auto!important;max-height:none!important;margin:0!important;z-index:12!important}
   #textEditorPanel.open{min-height:0!important}
 }
 @media (max-width:650px){
-  #videoPanel{grid-row:auto!important;height:auto!important;overflow:visible!important}
+  #videoPanel{grid-row:auto!important;position:static!important;height:auto!important;overflow:visible!important}
+  #textEditorPanel{position:static!important;width:auto!important;height:auto!important;max-height:none!important}
   #textEditorPanel.open{min-height:220px!important}
 }
 </style>
