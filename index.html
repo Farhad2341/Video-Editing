@@ -1506,14 +1506,16 @@ function paintTextLayer(){
  ctx.textAlign='left';ctx.textBaseline='middle';
  const graphemes=splitTextGraphemes(rawText),totalCount=graphemes.length;
  if(!totalCount){ctx.restore();return;}
- // Prefer a whitespace boundary nearest the midpoint of all grapheme clusters.
- const midpoint=totalCount/2,spaces=[];
- graphemes.forEach((g,i)=>{if(/^\s+$/.test(g)&&g!=='\n')spaces.push(i);});
- let colorBoundary=Math.ceil(midpoint);
- if(spaces.length){
-  colorBoundary=spaces.reduce((best,at)=>Math.abs(at-midpoint)<Math.abs(best-midpoint)?at:best,spaces[0])+1;
+ // Choose a boundary BETWEEN whole words nearest the text midpoint.
+ // Every grapheme in a word inherits that word's color, so a word can never
+ // contain both white and yellow characters.
+ const midpoint=totalCount/2;
+ let colorBoundaryWord=wordStarts.length?wordStarts[0].wordIndex:0;
+ if(wordStarts.length){
+  colorBoundaryWord=wordStarts.reduce((best,item)=>
+   Math.abs(item.start-midpoint)<Math.abs(best.start-midpoint)?item:best,wordStarts[0]).wordIndex;
  }
- const lines=[];let globalIndex=0;
+ const lines=[];let globalIndex=0,globalWordIndex=0;const wordStarts=[];
  for(let pi=0;pi<paragraphs.length;pi++){
   const paragraph=paragraphs[pi];
   if(!paragraph.trim()){
@@ -1522,8 +1524,10 @@ function paintTextLayer(){
    const words=paragraph.trim().split(/\s+/);let lineEntries=[];
    for(let wi=0;wi<words.length;wi++){
     const wordClusters=splitTextGraphemes(words[wi]);
+    const wordIndex=globalWordIndex++;
     const spaceEntry=wi>0?{g:' ',index:globalIndex++}:null;
-    const wordEntries=wordClusters.map(g=>({g,index:globalIndex++}));
+    wordStarts.push({wordIndex,start:globalIndex});
+    const wordEntries=wordClusters.map(g=>({g,index:globalIndex++,wordIndex}));
     const candidate=lineEntries.concat(spaceEntry?[spaceEntry]:[],wordEntries);
     if(lineEntries.length&&ctx.measureText(candidate.map(x=>x.g).join('')).width>maxWidth){
      lines.push({entries:lineEntries});lineEntries=[];
@@ -1590,7 +1594,7 @@ function paintTextLayer(){
    const alpha=smoothEaseInOut((elapsedMs-entry.index*charInterval)/TEXT_FADE_DURATION_MS);
    if(alpha>0&&!/^\s+$/.test(cluster)){
     ctx.save();ctx.globalAlpha=alpha;
-    ctx.fillStyle=entry.index<colorBoundary?TEXT_WHITE:TEXT_YELLOW;
+    ctx.fillStyle=(entry.wordIndex??colorBoundaryWord)<colorBoundaryWord?TEXT_WHITE:TEXT_YELLOW;
     ctx.shadowColor='rgba(0,0,0,.35)';ctx.shadowBlur=fontSize*.06;
     ctx.fillText(cluster,cursorX,line.y);ctx.restore();
    }
