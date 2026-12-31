@@ -794,23 +794,22 @@ function bindLayer(clip,item,kind){
  clip.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();selectLayer(item,kind);});
  clip.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();});
 }
-// Clear a selected media layer whenever the user presses outside ALL media layers.
-// Capture-phase handling runs before layer handlers; clicking another layer then
-// allows that layer's own pointerdown handler to select it normally.
-function clearLayerSelectionOutside(target){
+// Deselect immediately on the first primary press outside the selected media layer.
+// Use the composed event path so nested labels/icons inside a layer count as inside.
+// Avoid a later click fallback: selecting a layer re-renders its clip on pointerdown,
+// which can leave the subsequent click event targeting a stale, detached element.
+function clearLayerSelectionOutside(event){
  if(!selectedLayer)return;
- const insideLayer=target && target.closest ? target.closest('.layer-clip') : null;
+ const path=typeof event.composedPath==='function'?event.composedPath():[event.target];
+ const insideLayer=path.some(node=>node && node.classList && node.classList.contains('layer-clip'));
  if(insideLayer)return;
  selectedLayer=null;
- document.querySelectorAll('.layer-clip.selected, .clip.selected').forEach(el=>el.classList.remove('selected'));
+ document.querySelectorAll('.layer-clip.selected').forEach(el=>el.classList.remove('selected'));
 }
 document.addEventListener('pointerdown',e=>{
- if(e.button!==0)return;
- clearLayerSelectionOutside(e.target);
-},true);
-// Fallback for browsers/input paths that dispatch click without a usable pointerdown.
-document.addEventListener('click',e=>{
- clearLayerSelectionOutside(e.target);
+ if(e.isPrimary===false)return;
+ if(e.pointerType==='mouse'&&e.button!==0)return;
+ clearLayerSelectionOutside(e);
 },true);
 function deleteSelectedLayer(){if(!selectedLayer||restoringProject||importing)return;const {item,kind}=selectedLayer;stopPlayback();endCrop();if(videoEditing)finishVideoEdit();dropPreview=null;if(kind==='image'){
  // Delete every variant of the selected cut slot, not merely the visible format.
