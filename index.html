@@ -697,30 +697,46 @@ async function captureVideoFrame(){
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const fbCanvas=document.createElement('canvas');fbCanvas.width=1080;fbCanvas.height=1350;
   fbCanvas.getContext('2d').drawImage(stage,0,0,1080,1350);
-  const fbBlob=await new Promise(resolve=>fbCanvas.toBlob(resolve,'image/jpeg',.94));
-  if(!fbBlob)throw new Error('Facebook canvas frame তৈরি করা যায়নি।');
+  const fbBlob=await new Promise(resolve=>fbCanvas.toBlob(resolve,'image/png'));
+  if(!fbBlob)throw new Error('Facebook canvas PNG frame তৈরি করা যায়নি।');
   const stamp=formatClock(currentTime).replace(/[:.]/g,'-');
-  const fbFile=new File([fbBlob],`frame-FB-${stamp}.jpg`,{type:'image/jpeg'});
+  const fbFile=new File([fbBlob],`frame-FB-${stamp}.png`,{type:'image/png'});
   let ytFile=null;
   let ytAdded=false;
-  // If the original footage has more pixels than the FB canvas, preserve a full-resolution frame for YT.
+  let ytTransparentCanvas=false;
   const vw=Math.max(1,videoEl.videoWidth),vh=Math.max(1,videoEl.videoHeight);
-  if(vw*vh>1080*1350){
+  // Wide footage gets a 1920x1080 PNG canvas. Contain-fit the source so any
+  // unused canvas area stays genuinely transparent instead of becoming black.
+  if(vw-vh>=200){
+   const ytCanvas=document.createElement('canvas');ytCanvas.width=1920;ytCanvas.height=1080;
+   const yctx=ytCanvas.getContext('2d');
+   yctx.clearRect(0,0,1920,1080);
+   const fit=Math.min(1920/vw,1080/vh),dw=vw*fit,dh=vh*fit;
+   drawVideoFlipped(yctx,videoEl,(1920-dw)/2,(1080-dh)/2,dw,dh);
+   ytTransparentCanvas=Math.abs((vw/vh)-(16/9))>0.001;
+   const ytBlob=await new Promise(resolve=>ytCanvas.toBlob(resolve,'image/png'));
+   if(!ytBlob)throw new Error('YouTube transparent PNG frame তৈরি করা যায়নি।');
+   ytFile=new File([ytBlob],`frame-YT-${stamp}-1920x1080.png`,{type:'image/png'});
+   ytAdded=true;
+  }else{
+   // Keep the original source dimensions for portrait/mixed footage so the
+   // existing YT portrait composition logic remains available.
    const ytCanvas=document.createElement('canvas');ytCanvas.width=vw;ytCanvas.height=vh;
-   const yctx=ytCanvas.getContext('2d');yctx.translate(vw,0);yctx.scale(-1,1);yctx.drawImage(videoEl,0,0,vw,vh);
-   const ytBlob=await new Promise(resolve=>ytCanvas.toBlob(resolve,'image/jpeg',.95));
-   if(!ytBlob)throw new Error('YouTube high-resolution frame তৈরি করা যায়নি।');
-   ytFile=new File([ytBlob],`frame-YT-${stamp}-${vw}x${vh}.jpg`,{type:'image/jpeg'});
+   const yctx=ytCanvas.getContext('2d');
+   drawVideoFlipped(yctx,videoEl,0,0,vw,vh);
+   const ytBlob=await new Promise(resolve=>ytCanvas.toBlob(resolve,'image/png'));
+   if(!ytBlob)throw new Error('YouTube PNG frame তৈরি করা যায়নি।');
+   ytFile=new File([ytBlob],`frame-YT-${stamp}-${vw}x${vh}.png`,{type:'image/png'});
    ytAdded=true;
   }
   // Commit both variants together only if the shared slot is still available.
   if(restoringProject||importing||!videoClips.includes(source)||!videoBounds().slice(0,-1).includes(slot)||slotHasFootage(slot))throw new Error('Cut Slot changed. আবার চেষ্টা করুন।');
   addImages([fbFile],false,{slot,format:'FB'});
-  if(ytFile)addImages([ytFile],false,{slot,format:'YT'});
+  if(ytFile)addImages([ytFile],false,{slot,format:'YT',transparentCanvas:ytTransparentCanvas});
   dropPreview=null;render();saveProject();
   $('videoStatus').textContent=ytAdded
-   ?`একই Cut Point ${slot.toFixed(3)}s-এ FB frame (1080×1350) এবং YT high-resolution frame (${vw}×${vh}) যোগ হয়েছে।`
-   :`FB frame (1080×1350) যোগ হয়েছে। মূল ভিডিও FB Canvas-এর চেয়ে বড় নয়, তাই আলাদা YT frame তৈরি হয়নি।`;
+   ?`একই Cut Point ${slot.toFixed(3)}s-এ FB PNG (1080×1350) এবং YT PNG (${ytTransparentCanvas?'transparent 1920×1080':'1920×1080 / source size'}) যোগ হয়েছে।`
+   :`FB PNG (1080×1350) যোগ হয়েছে।`;
  }catch(err){$('videoStatus').textContent=err.message||'ফ্রেম ক্যাপচার করা যায়নি।';}
  finally{if(canvasFormat!==originalFormat)setCanvasFormat(originalFormat,false);frameCaptureButton.disabled=false;}
 }
@@ -998,11 +1014,12 @@ function paintYTImageFromFB(item,imageIndex,sortedCuts){
 function paintBase(){
  // Active footage paints first; while seeking, retain the previous frame instead of flashing black.
  if(updateVideo())return;
- ctx.fillStyle='#050805';ctx.fillRect(0,0,stage.width,stage.height);
  const sortedCuts=[...cuts].filter(x=>x>0).sort((a,b)=>a-b);
  let imageIndex=0;
  for(const cut of sortedCuts){if(currentTime>=cut)imageIndex++;else break;}
  const item=videoClips.some(v=>v.slot===videoBounds()[imageIndex])?null:(dropPreview || imageAtSlot(imageIndex));
+ if(item?.transparentCanvas)ctx.clearRect(0,0,stage.width,stage.height);
+ else{ctx.fillStyle='#050805';ctx.fillRect(0,0,stage.width,stage.height);}
  if(item&&item.img.complete&&item.img.naturalWidth){
   if(isYTPortraitImage(item)){
    paintYTImageFromFB(item,imageIndex,sortedCuts);
@@ -1034,6 +1051,9 @@ function paintBase(){
     let rotation=fifth?(-10*(1-progress))*Math.PI/180:0;
    const frame=snapshot(item,g);
    if(!frame)return;
+   // Ordinary photos retain the existing blurred/gold background treatment.
+   // Transparent camera captures must keep their alpha channel clear.
+   if(!item.transparentCanvas){
    // Background: cover the canvas first, then zoom out from 130% to 100%.
    const bgCover=Math.max(stage.width/frame.w,stage.height/frame.h);
    const bgZoom=1.30-0.30*progress;
@@ -1070,6 +1090,7 @@ function paintBase(){
     ctx.save();ctx.globalCompositeOperation='source-over';ctx.globalAlpha=overlayOpacity;
     ctx.drawImage(overlayImage,(stage.width-ow*os)/2,(stage.height-oh*os)/2,ow*os,oh*os);ctx.restore();
    }
+   }
     // Original slide paths with a short, smooth deceleration; zoom continues throughout.
     let dx=0,dy=0,opacity=1;
     const entryDuration=Math.min(entrySeconds,layerDuration*.25);
@@ -1089,6 +1110,9 @@ function paintBase(){
    const r=Math.min(w,h)*cornerRadius/100;
    ctx.save();ctx.globalAlpha=opacity;
    if(rotation){ctx.translate(x+w/2,y+h/2);ctx.rotate(rotation);ctx.translate(-x-w/2,-y-h/2);}
+   if(item.transparentCanvas){
+    ctx.drawImage(frame.canvas,x,y,w,h);
+   }else{
    ctx.save();ctx.beginPath();
    ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);
    ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);
@@ -1104,6 +1128,7 @@ function paintBase(){
    ctx.arcTo(bx+bw,by+bh,bx,by+bh,br);ctx.arcTo(bx,by+bh,bx,by,br);
    ctx.arcTo(bx,by,bx+bw,by,br);ctx.closePath();
    ctx.strokeStyle='#ffffff';ctx.lineWidth=stroke;ctx.stroke();ctx.restore();
+   }
    }
    ctx.restore();
   }else ctx.drawImage(item.img,g.x,g.y,item.img.naturalWidth*g.scale,item.img.naturalHeight*g.scale);
@@ -1201,13 +1226,27 @@ preview.addEventListener('pointerdown',e=>{
  if(!blurMode||e.button!==0)return;const r=stage.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
  const target=activeBlurTarget();if(!target)return;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
  const mediaRect=activeMediaCanvasRect(target);if(!mediaRect||mediaRect.w<=0||mediaRect.h<=0)return;
- const px=e.clientX-r.left,py=e.clientY-r.top;
+ // Pointer coordinates arrive in CSS pixels, while mediaRect is measured
+ // in the canvas's intrinsic pixel space (1080x1350 or 1920x1080).
+ // Convert before hit-testing or the selected blur region will be offset/scaled.
+ const px=(e.clientX-r.left)*(stage.width/Math.max(1,r.width));
+ const py=(e.clientY-r.top)*(stage.height/Math.max(1,r.height));
  if(px<mediaRect.x||px>mediaRect.x+mediaRect.w||py<mediaRect.y||py>mediaRect.y+mediaRect.h)return;
  const x=(px-mediaRect.x)/mediaRect.w,y=(py-mediaRect.y)/mediaRect.h;
  blurDrag={pointerId:e.pointerId,target,x,y,mediaRect};blurPreviewRect={x,y,w:0,h:0};
  try{preview.setPointerCapture(e.pointerId);}catch(_){}paint();
  },true);
-preview.addEventListener('pointermove',e=>{if(!blurDrag||e.pointerId!==blurDrag.pointerId)return;e.preventDefault();e.stopImmediatePropagation();const r=stage.getBoundingClientRect(),m=blurDrag.mediaRect;const px=Math.max(m.x,Math.min(m.x+m.w,e.clientX-r.left)),py=Math.max(m.y,Math.min(m.y+m.h,e.clientY-r.top));const x=(px-m.x)/m.w,y=(py-m.y)/m.h;blurPreviewRect={x:Math.min(x,blurDrag.x),y:Math.min(y,blurDrag.y),w:Math.abs(x-blurDrag.x),h:Math.abs(y-blurDrag.y)};paint();},true);
+preview.addEventListener('pointermove',e=>{
+ if(!blurDrag||e.pointerId!==blurDrag.pointerId)return;
+ e.preventDefault();e.stopImmediatePropagation();
+ const r=stage.getBoundingClientRect(),m=blurDrag.mediaRect;
+ // Keep drag coordinates in the same intrinsic canvas-pixel space as mediaRect.
+ const px=Math.max(m.x,Math.min(m.x+m.w,(e.clientX-r.left)*(stage.width/Math.max(1,r.width))));
+ const py=Math.max(m.y,Math.min(m.y+m.h,(e.clientY-r.top)*(stage.height/Math.max(1,r.height))));
+ const x=(px-m.x)/m.w,y=(py-m.y)/m.h;
+ blurPreviewRect={x:Math.min(x,blurDrag.x),y:Math.min(y,blurDrag.y),w:Math.abs(x-blurDrag.x),h:Math.abs(y-blurDrag.y)};
+ paint();
+},true);
 function finishBlurSelection(e){if(!blurDrag||e.pointerId!==blurDrag.pointerId)return;e.preventDefault();e.stopImmediatePropagation();const r=blurPreviewRect,target=blurDrag.target;blurDrag=null;blurPreviewRect=null;if(r&&r.w>.005&&r.h>.005){target.blurRects=target.blurRects||[];target.blurRects.push({...r,space:'media'});if(target.slot!=null){for(const item of images.filter(x=>x.slot===target.slot))item.blurRects=target.blurRects;}saveProject();}paint();}
 preview.addEventListener('pointerup',finishBlurSelection,true);preview.addEventListener('pointercancel',finishBlurSelection,true);
 function bindDrop(box,input,handler){
@@ -1229,7 +1268,7 @@ function addImages(files,save=true,record=null){
  const accepted=files.filter(f=>f.type.startsWith('image/'));
  accepted.forEach(file=>{
   const url=URL.createObjectURL(file),img=new Image();
-  const item={file,name:file.name,url,img,focus:{x:.5,y:.5},slot:record?.slot??null,format:record?.format||null,blurRects:record?.blurRects||[]};
+  const item={file,name:file.name,url,img,focus:{x:.5,y:.5},slot:record?.slot??null,format:record?.format||null,transparentCanvas:!!record?.transparentCanvas,blurRects:record?.blurRects||[]};
   images.push(item);if(!record)assignPendingImages();
   img.onload=async()=>{if(!images.includes(item))return;render();if(mode==='image'&&item===images[images.length-1]&&!isPlaying){dropPreview=item;paint()}item.focus=await findFocus(img);if(!images.includes(item))return;if(!getImageManual(item))paint();saveProject()};img.src=url;
  });
@@ -1460,10 +1499,10 @@ Promise.all([overlayStore('image'),overlayStore('opacity'),overlayStore('canvasS
 let restoringProject=true, projectQueue=Promise.resolve();
 let undoStack=[],redoStack=[],lastHistorySnapshot=null,historyBusy=false;
 function cloneProjectState(state){
- return {audio:state.audio||null,images:(state.images||[]).map(i=>({file:i.file,manual:i.manual?{...i.manual}:null,canvasStates:i.canvasStates?JSON.parse(JSON.stringify(i.canvasStates)):null,focus:i.focus?{...i.focus}:null,slot:i.slot,format:i.format||null,blurRects:i.blurRects?JSON.parse(JSON.stringify(i.blurRects)):[]})),cuts:[...(state.cuts||[])],videoClips:(state.videoClips||[]).map(v=>({...v,canvasStates:v.canvasStates?JSON.parse(JSON.stringify(v.canvasStates)):null,blurRects:v.blurRects?JSON.parse(JSON.stringify(v.blurRects)):[]})),youtubeHistory:(state.youtubeHistory||[]).map(v=>({...v})),duration:state.duration||duration};
+ return {audio:state.audio||null,images:(state.images||[]).map(i=>({file:i.file,manual:i.manual?{...i.manual}:null,canvasStates:i.canvasStates?JSON.parse(JSON.stringify(i.canvasStates)):null,focus:i.focus?{...i.focus}:null,slot:i.slot,format:i.format||null,transparentCanvas:!!i.transparentCanvas,blurRects:i.blurRects?JSON.parse(JSON.stringify(i.blurRects)):[]})),cuts:[...(state.cuts||[])],videoClips:(state.videoClips||[]).map(v=>({...v,canvasStates:v.canvasStates?JSON.parse(JSON.stringify(v.canvasStates)):null,blurRects:v.blurRects?JSON.parse(JSON.stringify(v.blurRects)):[]})),youtubeHistory:(state.youtubeHistory||[]).map(v=>({...v})),duration:state.duration||duration};
 }
-function projectState(){return cloneProjectState({audio:audioFile,images:images.map(i=>({file:i.file,manual:i.manual,canvasStates:i.canvasStates,focus:i.focus,slot:i.slot,format:i.format||null,blurRects:i.blurRects})),cuts,videoClips,youtubeHistory,duration});}
-function historySignature(state){return JSON.stringify({audio:state.audio?`${state.audio.name}:${state.audio.size}:${state.audio.lastModified}`:'',images:state.images.map(i=>[i.file?.name,i.file?.size,i.file?.lastModified,i.slot,i.format,i.manual,i.canvasStates,i.focus,i.blurRects]),cuts:state.cuts,videoClips:state.videoClips.map(v=>[v.url,v.start,v.end,v.slot,v.timelineDuration,v.zoom,v.offset,v.canvasStates,v.sourceId,v.blurRects]),youtubeHistory:state.youtubeHistory});}
+function projectState(){return cloneProjectState({audio:audioFile,images:images.map(i=>({file:i.file,manual:i.manual,canvasStates:i.canvasStates,focus:i.focus,slot:i.slot,format:i.format||null,transparentCanvas:!!i.transparentCanvas,blurRects:i.blurRects})),cuts,videoClips,youtubeHistory,duration});}
+function historySignature(state){return JSON.stringify({audio:state.audio?`${state.audio.name}:${state.audio.size}:${state.audio.lastModified}`:'',images:state.images.map(i=>[i.file?.name,i.file?.size,i.file?.lastModified,i.slot,i.format,i.manual,i.canvasStates,i.focus,i.transparentCanvas,i.blurRects]),cuts:state.cuts,videoClips:state.videoClips.map(v=>[v.url,v.start,v.end,v.slot,v.timelineDuration,v.zoom,v.offset,v.canvasStates,v.sourceId,v.blurRects]),youtubeHistory:state.youtubeHistory});}
 function projectError(){ $('resetProject').title='Project storage failed'; alert('Project could not be saved or restored. Check browser storage permissions and space.'); }
 function recordHistory(state){
  if(!lastHistorySnapshot){lastHistorySnapshot=cloneProjectState(state);return;}
@@ -1486,7 +1525,7 @@ async function applyProjectState(snapshot){
   audioFile=snapshot.audio||null;if(audioURL)URL.revokeObjectURL(audioURL);audioURL='';audio.removeAttribute('src');audio.load();
   if(audioFile){audioURL=URL.createObjectURL(audioFile);audio.src=audioURL;$('audioName').textContent=audioFile.name;audio.onloadedmetadata=()=>{duration=Math.max(1,audio.duration||30,...cuts);render();syncBackgroundAudioQueue(true);};}
   else $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';
-  for(const rec of snapshot.images||[]){if(!rec.file)continue;addImages([rec.file],false,rec);const item=images[images.length-1];if(item){item.manual=rec.manual;item.canvasStates=rec.canvasStates?JSON.parse(JSON.stringify(rec.canvasStates)):item.canvasStates;item.focus=rec.focus||item.focus;item.blurRects=rec.blurRects||[];}}
+  for(const rec of snapshot.images||[]){if(!rec.file)continue;addImages([rec.file],false,rec);const item=images[images.length-1];if(item){item.manual=rec.manual;item.canvasStates=rec.canvasStates?JSON.parse(JSON.stringify(rec.canvasStates)):item.canvasStates;item.focus=rec.focus||item.focus;item.transparentCanvas=!!rec.transparentCanvas;item.blurRects=rec.blurRects||[];}}
   if((snapshot.images||[]).some(r=>!('slot' in r)))assignPendingImages();
   selectedLayer=null;$('deleteLayer').disabled=true;dropPreview=null;updateImageCount();renderVideoHistory();render();
   const persisted=projectState();await overlayStore('project',persisted);lastHistorySnapshot=cloneProjectState(persisted);scheduleBackgroundAudioSync();
@@ -1513,7 +1552,7 @@ async function restoreProject(){
    for(const v of videoClips){if(v.sourceId&&!youtubeHistory.some(x=>x.videoId===v.sourceId))youtubeHistory.push({videoId:v.sourceId,url:v.sourceUrl||`https://www.youtube.com/watch?v=${v.sourceId}`,title:v.sourceTitle||`YouTube video ${v.sourceId}`});}
    cuts=Array.isArray(state.cuts)?state.cuts:[];duration=Math.max(30,...cuts);
    if(state.audio)setAudio([state.audio],false);
-   for(const record of state.images||[]){if(!record.file)continue;addImages([record.file],false,record);const item=images[images.length-1];if(item){item.manual=record.manual;item.canvasStates=record.canvasStates?JSON.parse(JSON.stringify(record.canvasStates)):item.canvasStates;item.focus=record.focus||item.focus;item.blurRects=record.blurRects||[];}}
+   for(const record of state.images||[]){if(!record.file)continue;addImages([record.file],false,record);const item=images[images.length-1];if(item){item.manual=record.manual;item.canvasStates=record.canvasStates?JSON.parse(JSON.stringify(record.canvasStates)):item.canvasStates;item.focus=record.focus||item.focus;item.transparentCanvas=!!record.transparentCanvas;item.blurRects=record.blurRects||[];}}
    if((state.images||[]).some(r=>!('slot' in r)))assignPendingImages();
    render();renderVideoHistory();
   }
