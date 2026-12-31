@@ -1470,33 +1470,58 @@ function paintTextLayer(){
  for(const cut of sorted){if(currentTime>=cut)index++;else break;}
  const slot=index===0?0:sorted[index-1];
  const box=textBoxAtSlot(slot);if(!box||!box.text?.trim())return;
- const lines=box.text.replace(/\r/g,'').split('\n');
+ const sourceLines=box.text.replace(/\r/g,'').split('\n');
  const maxWidth=stage.width*.86,fontSize=Math.max(24,Math.round(stage.width*.052)),lineHeight=fontSize*1.28;
- ctx.save();ctx.font=`600 ${fontSize}px Kalpurush, 'Noto Sans Bengali', sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.save();ctx.font=`600 ${fontSize}px Kalpurush, 'Noto Sans Bengali', sans-serif`;ctx.textAlign='left';ctx.textBaseline='middle';
  const wrapped=[];
- for(const raw of lines){
-  if(!raw){wrapped.push('');continue;}
-  let line='';for(const word of raw.split(/\s+/)){const test=line?line+' '+word:word;
-   if(line&&ctx.measureText(test).width>maxWidth){wrapped.push(line);line=word;}else line=test;
-  }wrapped.push(line);
+ for(const raw of sourceLines){
+  if(!raw.trim()){wrapped.push([]);continue;}
+  let words=raw.trim().split(/\s+/),lineWords=[],line='';
+  for(const word of words){
+   const test=line?line+' '+word:word;
+   if(line&&ctx.measureText(test).width>maxWidth){wrapped.push(lineWords);lineWords=[word];line=word;}
+   else{lineWords.push(word);line=test;}
+  }
+  if(lineWords.length)wrapped.push(lineWords);
  }
  const visible=wrapped.slice(-Math.max(1,Math.floor(stage.height*.30/lineHeight)));
- const blockHeight=visible.length*lineHeight,pad=fontSize*.42;
- // Keep the caption lower on the canvas, but lift it noticeably from the bottom edge.
+ const nonEmpty=visible.filter(words=>words.length);
+ if(!nonEmpty.length){ctx.restore();return;}
+ const blockHeight=visible.length*lineHeight,pad=fontSize*.42,gap=fontSize*.12;
+ // Keep the caption in its established lower-canvas position; animate opacity only.
  const finalBottom=stage.height*.88;
- const finalCenterY=finalBottom-blockHeight/2;
- // Float upward into place during the first 0.9 seconds of this cut segment.
- const elapsed=Math.max(0,currentTime-slot),floatDuration=.9;
- const progress=Math.max(0,Math.min(1,elapsed/floatDuration));
- const eased=1-Math.pow(1-progress,3);
- const y=finalCenterY+(1-eased)*stage.height*.105;
- const maxLine=Math.max(0,...visible.map(line=>ctx.measureText(line).width));
- const boxW=Math.min(stage.width*.94,maxLine+pad*2),boxH=blockHeight+pad*1.4;
- ctx.globalAlpha=.25+.75*eased;
- ctx.fillStyle='rgba(0,0,0,.42)';ctx.beginPath();const x=(stage.width-boxW)/2,top=y-blockHeight/2-pad*.55,r=fontSize*.22;
- ctx.roundRect(x,top,boxW,boxH,r);ctx.fill();
- ctx.fillStyle='#fff';ctx.shadowColor='rgba(0,0,0,.75)';ctx.shadowBlur=fontSize*.18;ctx.shadowOffsetY=fontSize*.06;
- visible.forEach((line,i)=>ctx.fillText(line,stage.width/2,y-blockHeight/2+(i+.5)*lineHeight,maxWidth));
+ const firstTime= Math.max(0,currentTime-slot),fadeDuration=.55;
+ const fadeProgress=Math.max(0,Math.min(1,firstTime/fadeDuration));
+ const fadeAlpha=1-Math.pow(1-fadeProgress,3);
+ const centerY=finalBottom-blockHeight/2;
+ const radius=fontSize*.22;
+ const lineData=[];
+ visible.forEach((words,i)=>{
+  if(!words.length){lineData.push(null);return;}
+  const fullText=words.join(' '),fullWidth=ctx.measureText(fullText).width;
+  const highlightedCount=Math.max(1,Math.ceil(words.length/2));
+  const highlightedText=words.slice(0,highlightedCount).join(' ');
+  const highlightedWidth=ctx.measureText(highlightedText).width;
+  lineData.push({words,fullText,fullWidth,highlightedWidth,x:(stage.width-fullWidth)/2,y:centerY-blockHeight/2+(i+.5)*lineHeight});
+ });
+ const maxLineWidth=Math.max(0,...lineData.filter(Boolean).map(d=>d.fullWidth));
+ const lineBoxHeight=lineHeight*.82;
+ ctx.globalAlpha=fadeAlpha;
+ // Draw an independent background capsule for every line; never join adjacent lines.
+ lineData.forEach(d=>{
+  if(!d)return;
+  const left=d.x-pad,top=d.y-lineBoxHeight/2;
+  ctx.fillStyle='rgba(0,0,0,.48)';
+  ctx.beginPath();ctx.roundRect(left,top,d.fullWidth+pad*2,lineBoxHeight,radius);ctx.fill();
+  // The first half of the words on each line receives its own yellow highlight.
+  const yellowW=Math.min(d.fullWidth,d.highlightedWidth+fontSize*.16);
+  if(yellowW>0){
+   ctx.fillStyle='#f2c94c';
+   ctx.beginPath();ctx.roundRect(left,top,Math.min(d.fullWidth+pad*2,yellowW+pad*1.35),lineBoxHeight,radius);ctx.fill();
+  }
+ });
+ ctx.fillStyle='#fff';ctx.shadowColor='rgba(0,0,0,.65)';ctx.shadowBlur=fontSize*.12;ctx.shadowOffsetY=fontSize*.035;
+ lineData.forEach(d=>{if(d)ctx.fillText(d.fullText,d.x,d.y);});
  ctx.restore();
 }
 function paint(){paintBase();applyBlurRegions();paintTextLayer();}
