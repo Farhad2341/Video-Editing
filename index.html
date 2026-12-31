@@ -1557,10 +1557,24 @@ function render(){
   clip.textContent=box.text?.trim()?box.text.trim().replace(/\s+/g,' ').slice(0,42):'Text Box '+(i+1);
   clip.title=box.text||'Empty text box';
   clip.addEventListener('pointerdown',e=>{
-   if(e.button!==0)return;e.preventDefault();e.stopPropagation();
-   const rect=clip.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/Math.max(1,rect.width)));
-   const text=box.text||'',caretIndex=Math.round(fraction*text.length);
-   openTextBox(box,caretIndex);render();
+   if(e.button!==0)return;
+   e.preventDefault();e.stopPropagation();
+   const input=$('textInputArea');
+   // Selecting a timeline layer must never move or create the text caret.
+   // Preserve the editor's current caret/selection offsets while changing its content.
+   const selectionStart=Number.isInteger(input.selectionStart)?input.selectionStart:0;
+   const selectionEnd=Number.isInteger(input.selectionEnd)?input.selectionEnd:selectionStart;
+   activeTextBox=box;
+   const nextText=box.text||'';
+   if(input.value!==nextText){
+    input.value=nextText;
+    const start=Math.max(0,Math.min(nextText.length,selectionStart));
+    const end=Math.max(start,Math.min(nextText.length,selectionEnd));
+    input.setSelectionRange(start,end);
+   }
+   // Do not call focus() or set the caret from the clicked layer's position.
+   setPlayhead(box.slot);
+   render();
   });
   clip.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();});
   $('textTrack').append(clip);
