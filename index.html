@@ -297,10 +297,14 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 .text-track{background:linear-gradient(90deg,#1b2027,#191e25)!important;border-bottom:1px solid #343b46!important}
 .text-clip{background:#6b587e!important;border-color:#a38bbd!important;color:#f4ecff!important;cursor:pointer!important}
 .text-clip.selected{outline:1px solid #c9a8f1!important;box-shadow:0 0 0 1px #9c78c733!important}
-#videoPanel{display:flex!important;flex-direction:column!important;gap:10px!important}
-#videoPanel>.video-import{flex:0 0 auto!important}
-#textEditorPanel{display:none;flex:1 1 auto;min-height:180px;margin-top:12px;padding:10px;background:#202328;border:1px solid #3b424c;border-radius:5px;flex-direction:column;gap:9px;overflow:hidden}
-#textEditorPanel.open{display:flex}
+#videoPanel{display:flex!important;flex-direction:column!important;gap:10px!important;min-height:0!important}
+#videoPanel>.video-import{flex:0 0 auto!important;min-height:0!important}
+#textEditorPanel{display:none;flex:1 1 auto;min-height:180px;margin:0!important;padding:10px;background:#202328;border:1px solid #3b424c;border-radius:5px;flex-direction:column;gap:9px;overflow:hidden}
+#textEditorPanel.open{display:flex;min-height:180px}
+#textTrack .text-clip{z-index:5;pointer-events:auto;user-select:none}
+#textTrack .text-clip.selected{outline:2px solid #c9a8f1!important;outline-offset:-2px}
+#textTrack .track-label{z-index:6}
+.marker{pointer-events:none!important}
 .text-editor-heading,.text-editor-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto}
 .text-editor-heading strong{font-size:12px;font-weight:600;color:#dce4ef}
 #textEditorSlot{font:10px monospace;color:#929aa6}
@@ -314,12 +318,12 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 <body>
 <div class="app">
  <div class="top">
-  <div class="video-import video-panel" id="videoPanel"><strong>Video Clip Import</strong><div class="video-import"><input id="videoLink" placeholder="YouTube বা Facebook লিংক পেস্ট করুন"><div id="videoHistory" aria-label="Previously used YouTube videos"></div><div id="sourcePreview" style="position:relative;width:100%;aspect-ratio:16/9;background:#000"><button id="captureYouTubeFrame" type="button" class="secondary" disabled>Capture Frame (PNG)</button></div><button id="confirmVideo" class="confirm-compact" disabled>Confirm Selection</button><div id="clipEditor" class="clip-editor"><div id="clipRuler" class="clip-ruler"></div><div id="clipTrack" class="clip-track"><div id="clipSelectedRange"></div><input id="clipStart" type="range" min="0" max="0" step="0.001" value="0" aria-label="Start pin"><input id="clipEnd" type="range" min="0" max="0" step="0.001" value="0" aria-label="End pin"></div></div><button id="importVideo" class="secondary" style="display:none" disabled>ইমপোর্ট</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div></div>
+  <div class="video-import video-panel" id="videoPanel"><strong>Video Clip Import</strong><div class="video-import"><input id="videoLink" placeholder="YouTube বা Facebook লিংক পেস্ট করুন"><div id="videoHistory" aria-label="Previously used YouTube videos"></div><div id="sourcePreview" style="position:relative;width:100%;aspect-ratio:16/9;background:#000"><button id="captureYouTubeFrame" type="button" class="secondary" disabled>Capture Frame (PNG)</button></div><button id="confirmVideo" class="confirm-compact" disabled>Confirm Selection</button><div id="clipEditor" class="clip-editor"><div id="clipRuler" class="clip-ruler"></div><div id="clipTrack" class="clip-track"><div id="clipSelectedRange"></div><input id="clipStart" type="range" min="0" max="0" step="0.001" value="0" aria-label="Start pin"><input id="clipEnd" type="range" min="0" max="0" step="0.001" value="0" aria-label="End pin"></div></div><button id="importVideo" class="secondary" style="display:none" disabled>ইমপোর্ট</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div>
    <section id="textEditorPanel" aria-label="Text layer editor">
     <div class="text-editor-heading"><strong id="textEditorTitle">Text Box</strong><span id="textEditorSlot"></span></div>
     <div class="text-editor-controls"><button id="textInputTab" type="button" aria-pressed="true">Text Input</button><button id="nextTextBox" class="secondary" type="button">পরবর্তি</button></div>
     <textarea id="textInputArea" placeholder="এখানে লেখা পেস্ট করুন..."></textarea>
-   </section>
+   </section></div>
    <div class="v-resizer" id="videoResizer" title="ডানে-বামে টেনে Video Clip Import-এর প্রস্থ পরিবর্তন করুন"></div>
   <section class="preview"><div class="format-switch" role="group" aria-label="Canvas format"><button id="fbCanvas" type="button" aria-pressed="true">FB</button><button id="ytCanvas" type="button" aria-pressed="false">YT</button></div><div class="mode-switch"><button id="imageMode" aria-pressed="false">Image Mode</button><button id="editMode" aria-pressed="true">Edit Mode</button></div><img id="cropGhost" alt="" draggable="false"><button id="cropDone">✓ Done</button><canvas id="stage" width="1080" height="1350"></canvas><iframe id="videoFrame" class="video-frame" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></section>
   <div class="v-resizer" id="colResizer" title="ডানদিকের আপলোড অপশনের প্রস্থ পরিবর্তন করুন"></div>
@@ -1542,7 +1546,9 @@ function render(){
   const clip=document.createElement('div');clip.className='clip text-clip'+(activeTextBox===box?' selected':'');
   clip.style.left=(box.slot*scale)+'px';clip.style.width=Math.max(24,(end-box.slot)*scale-3)+'px';
   clip.textContent=box.text?.trim()?box.text.trim().replace(/\s+/g,' ').slice(0,42):'Text Box '+(i+1);
-  clip.title=box.text||'Empty text box';clip.addEventListener('click',e=>{e.stopPropagation();openTextBox(box);render();});
+  clip.title=box.text||'Empty text box';
+  clip.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();openTextBox(box);render();});
+  clip.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(activeTextBox!==box){openTextBox(box);render();}});
   $('textTrack').append(clip);
  });
  // Draw one timeline layer per occupied cut, selecting the current format's media.
