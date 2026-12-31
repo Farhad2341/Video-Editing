@@ -371,7 +371,7 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
  <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
  <section class="timeline">
   <div class="timeline-head"><button id="playToggle">▶ Play</button><button id="backgroundAudioToggle" class="secondary" type="button">▶ Background Audio</button><span id="backgroundAudioStatus" class="hint">Audio queue ready</span><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">কাট পয়েন্ট ফাইল আপলোড</button><button id="addTextBoxes" class="secondary" type="button">Add box</button><button id="resetProject" class="secondary" style="margin-left:auto;color:#ffb6b6">↻ Reset</button></div>
-  <div class="track-area" id="trackArea">
+  <div class="track-area" id="trackArea" tabindex="0" aria-label="Timeline workspace">
    <div class="ruler" id="ruler"></div>
    <div class="tracks" id="tracks">
     <div class="track text-track" id="textTrack"><span class="track-label">TEXT</span></div>
@@ -1900,7 +1900,18 @@ trackArea.addEventListener('wheel',e=>{
  scrollTarget=Math.max(0,Math.min(maxTimelineScroll(),base+delta));
  if(!scrollFrame)scrollFrame=requestAnimationFrame(animateTimelineScroll);
 },{passive:false});
-trackArea.addEventListener('pointerdown',()=>{stopTimelineScroll();manualScrollUntil=performance.now()+500;},true);
+trackArea.addEventListener('pointerdown',e=>{
+ // Clicking anywhere in the timeline transfers keyboard focus away from both
+ // text editors, so Space controls playback instead of inserting a space.
+ stopTimelineScroll();manualScrollUntil=performance.now()+500;
+ if(typeof scriptArea!=='undefined'){
+  clearTextareaSelection(scriptArea);
+  clearTextareaSelection(textArea);
+  hideScriptConfirm();
+  if(document.activeElement===scriptArea||document.activeElement===textArea)document.activeElement.blur();
+ }
+ trackArea.focus({preventScroll:true});
+},true);
 
 function timeFromPointer(e){const r=trackArea.getBoundingClientRect();return Math.max(0,(e.clientX-r.left+trackArea.scrollLeft)/timelineScale)}
 let draggingPlayhead=false;
