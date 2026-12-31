@@ -837,25 +837,48 @@ function render(){
   clip.style.width=Math.max(12,shownLen*scale-3)+'px';
   clip.textContent=(v.provider==='local'?'Footage':v.provider==='youtube'?'YouTube':'Facebook')+' | '+v.start+'–'+v.end+'s'+(videoPlaybackRate(v)<.999?' · '+videoPlaybackRate(v).toFixed(2)+'×':'');
   clip.title=clip.textContent;bindLayer(clip,v,'video');
-  if(mode==='edit'){
-   const handle=document.createElement('span');handle.className='video-resize-handle';handle.title='টেনে Cut Point পর্যন্ত বড় করুন (ভিডিও ধীর হবে)';
+  const nextCut=(points.find(t=>t>v.slot)??total);
+  const slotCapacity=Math.max(.001,nextCut-v.slot);
+  if(mode==='edit' && sourceLen < slotCapacity-.01){
+   const handle=document.createElement('span');
+   handle.className='video-resize-handle';
+   handle.setAttribute('role','slider');
+   handle.setAttribute('aria-label','Stretch footage to the next cut point');
+   handle.title='ডান পাশের হ্যান্ডেল ধরে পরের Cut Point পর্যন্ত টানুন — ভিডিও ধীর হবে';
    handle.addEventListener('pointerdown',e=>{
-    if(e.button!==0)return;e.preventDefault();e.stopPropagation();
-    selectedLayer={item:v,kind:'video'};$('deleteLayer').disabled=false;clip.classList.add('selected');stopPlayback();handle.setPointerCapture(e.pointerId);
-    const maxTimeline=Math.max(sourceLen,(points.find(t=>t>v.slot)??total)-v.slot);
+    if(e.button!==0)return;
+    e.preventDefault();e.stopPropagation();
+    selectedLayer={item:v,kind:'video'};$('deleteLayer').disabled=false;
+    clip.classList.add('selected');stopPlayback();
+    const pointerId=e.pointerId;
+    try{handle.setPointerCapture(pointerId);}catch(_){ }
+    const startDuration=videoTimelineDuration(v);
+    const trackRect=trackArea.getBoundingClientRect();
+    const maxTimeline=slotCapacity;
+    let changed=false;
     const onMove=ev=>{
-     if(ev.pointerId!==e.pointerId)return;
-     const target=Math.max(sourceLen,Math.min(maxTimeline,timeFromPointer(ev)-v.slot));
+     if(ev.pointerId!==pointerId)return;
+     const timelineX=Math.max(0,(ev.clientX-trackRect.left+trackArea.scrollLeft)/timelineScale);
+     const target=Math.max(sourceLen,Math.min(maxTimeline,timelineX-v.slot));
+     if(!Number.isFinite(target))return;
      v.timelineDuration=target;
-     const width=Math.max(12,target*scale-3);clip.style.width=width+'px';
-     const rate=videoPlaybackRate(v);clip.textContent=(v.provider==='local'?'Footage':'Video')+' | '+v.start+'–'+v.end+'s · '+rate.toFixed(2)+'×';clip.title='Timeline length: '+target.toFixed(2)+'s | Playback speed: '+rate.toFixed(2)+'×';
+     const width=Math.max(12,target*timelineScale-3);
+     clip.style.width=width+'px';
+     const rate=videoPlaybackRate(v);
+     clip.textContent=(v.provider==='local'?'Footage':'Video')+' | '+v.start+'–'+v.end+'s · '+rate.toFixed(2)+'×';
+     clip.title='Timeline length: '+target.toFixed(2)+'s | Playback speed: '+rate.toFixed(2)+'×';
+     changed=Math.abs(target-startDuration)>.001;
     };
-    const onUp=ev=>{
-     if(ev.pointerId!==e.pointerId)return;
-     handle.removeEventListener('pointermove',onMove);handle.removeEventListener('pointerup',onUp);handle.removeEventListener('pointercancel',onUp);
-     render();saveProject();scheduleBackgroundAudioSync();
+    const cleanup=()=>{
+     window.removeEventListener('pointermove',onMove,true);
+     window.removeEventListener('pointerup',onUp,true);
+     window.removeEventListener('pointercancel',onUp,true);
+     if(changed){render();saveProject();scheduleBackgroundAudioSync();}
     };
-    handle.addEventListener('pointermove',onMove);handle.addEventListener('pointerup',onUp);handle.addEventListener('pointercancel',onUp);
+    const onUp=ev=>{if(ev.pointerId!==pointerId)return;cleanup();};
+    window.addEventListener('pointermove',onMove,true);
+    window.addEventListener('pointerup',onUp,true);
+    window.addEventListener('pointercancel',onUp,true);
    });
    clip.append(handle);
   }
@@ -1297,8 +1320,10 @@ body:not(.source-selecting) #videoLink{display:block!important;width:100%!import
 <style>
 /* Edit-mode video stretch handle: drag the right edge to fill the next cut point. */
 .video-clip{position:absolute!important;padding-right:12px!important;overflow:visible!important;}
-.video-resize-handle{position:absolute;right:-2px;top:-1px;bottom:-1px;width:10px;border-radius:2px;background:linear-gradient(90deg,transparent 0 35%,#d6a66e 35% 55%,transparent 55%);cursor:ew-resize;z-index:8;touch-action:none;}
-.video-resize-handle:hover{background:linear-gradient(90deg,transparent 0 20%,#f0c78f 20% 70%,transparent 70%);}
+.video-resize-handle{position:absolute;right:-3px;top:-2px;bottom:-2px;width:24px;border:0;border-radius:3px;background:linear-gradient(90deg,transparent 0 38%,#d6a66e 38% 48%,#d6a66e 52% 62%,transparent 62%);cursor:ew-resize;z-index:20;touch-action:none;pointer-events:auto;}
+.video-resize-handle:after{content:'⋮';position:absolute;right:4px;top:50%;transform:translateY(-50%);font-size:15px;line-height:1;color:#f3d2a6;text-shadow:0 1px 3px #000;}
+.video-resize-handle:hover{background:linear-gradient(90deg,transparent 0 25%,#f0c78f 25% 72%,transparent 72%);filter:brightness(1.2);}
+.video-clip{overflow:visible!important;}
 .mode-switch button[aria-pressed="true"]{background:#54718f!important;color:#fff!important;border-color:#87a6c9!important;box-shadow:inset 0 0 0 1px #9bb9da55!important;}
 .mode-switch button[aria-pressed="false"]{background:#292e35!important;color:#aeb7c3!important;border-color:#3a414b!important;}
 </style>
