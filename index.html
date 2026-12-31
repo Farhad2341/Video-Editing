@@ -834,9 +834,15 @@ function render(){
   const clip=document.createElement('div');clip.className='clip video-clip';clip.style.left=v.slot*scale+'px';
   const sourceLen=videoSourceDuration(v),maxLen=Math.max(sourceLen,(points.find(t=>t>v.slot)??total)-v.slot);
   const shownLen=Math.min(videoTimelineDuration(v),maxLen);
-  clip.style.width=Math.max(12,shownLen*scale-3)+'px';
-  clip.textContent=(v.provider==='local'?'Footage':v.provider==='youtube'?'YouTube':'Facebook')+' | '+v.start+'–'+v.end+'s'+(videoPlaybackRate(v)<.999?' · '+videoPlaybackRate(v).toFixed(2)+'×':'');
-  clip.title=clip.textContent;bindLayer(clip,v,'video');
+  clip.style.width=Math.max(24,shownLen*scale-3)+'px';
+  const clipLabel=document.createElement('span');
+  clipLabel.className='video-clip-label';
+  const footageName=String(v.sourceTitle||v.fileName||v.name||(v.provider==='local'?'Footage':v.provider==='youtube'?'YouTube video':'Video')).trim();
+  const initialRate=videoPlaybackRate(v);
+  clipLabel.textContent=footageName+(initialRate<.999?' · '+initialRate.toFixed(2)+'×':'');
+  clip.append(clipLabel);
+  clip.title=footageName+' | Source: '+videoSourceDuration(v).toFixed(2)+'s | Timeline: '+videoTimelineDuration(v).toFixed(2)+'s | Speed: '+initialRate.toFixed(2)+'×';
+  bindLayer(clip,v,'video');
   const nextCut=(points.find(t=>t>v.slot)??total);
   const slotCapacity=Math.max(.001,nextCut-v.slot);
   if(mode==='edit' && sourceLen < slotCapacity-.01){
@@ -865,8 +871,9 @@ function render(){
      const width=Math.max(12,target*timelineScale-3);
      clip.style.width=width+'px';
      const rate=videoPlaybackRate(v);
-     clip.textContent=(v.provider==='local'?'Footage':'Video')+' | '+v.start+'–'+v.end+'s · '+rate.toFixed(2)+'×';
-     clip.title='Timeline length: '+target.toFixed(2)+'s | Playback speed: '+rate.toFixed(2)+'×';
+     const name=String(v.sourceTitle||v.fileName||v.name||(v.provider==='local'?'Footage':'Video')).trim();
+     clipLabel.textContent=name+(rate<.999?' · '+rate.toFixed(2)+'×':'');
+     clip.title=name+' | Source: '+videoSourceDuration(v).toFixed(2)+'s | Timeline: '+target.toFixed(2)+'s | Speed: '+rate.toFixed(2)+'×';
      changed=Math.abs(target-startDuration)>.001;
     };
     const cleanup=()=>{
@@ -1319,11 +1326,12 @@ body:not(.source-selecting) #videoLink{display:block!important;width:100%!import
 
 <style>
 /* Edit-mode video stretch handle: drag the right edge to fill the next cut point. */
-.video-clip{position:absolute!important;padding-right:12px!important;overflow:visible!important;}
-.video-resize-handle{position:absolute;right:-3px;top:-2px;bottom:-2px;width:24px;border:0;border-radius:3px;background:linear-gradient(90deg,transparent 0 38%,#d6a66e 38% 48%,#d6a66e 52% 62%,transparent 62%);cursor:ew-resize;z-index:20;touch-action:none;pointer-events:auto;}
+.video-clip{position:absolute!important;padding:5px 27px 5px 7px!important;overflow:hidden!important;white-space:nowrap!important;text-overflow:ellipsis!important;box-sizing:border-box!important;}
+.video-clip-label{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;overflow:hidden!important;white-space:nowrap!important;text-overflow:ellipsis!important;pointer-events:none!important;line-height:1.5!important;}
+.video-resize-handle{position:absolute;right:0;top:0;bottom:0;width:23px;border:0;border-left:1px solid #d6a66e66;border-radius:0 3px 3px 0;background:linear-gradient(90deg,transparent 0 35%,#d6a66e 35% 45%,#d6a66e 55% 65%,transparent 65%);cursor:ew-resize;z-index:20;touch-action:none;pointer-events:auto;}
 .video-resize-handle:after{content:'⋮';position:absolute;right:4px;top:50%;transform:translateY(-50%);font-size:15px;line-height:1;color:#f3d2a6;text-shadow:0 1px 3px #000;}
-.video-resize-handle:hover{background:linear-gradient(90deg,transparent 0 25%,#f0c78f 25% 72%,transparent 72%);filter:brightness(1.2);}
-.video-clip{overflow:visible!important;}
+.video-resize-handle:hover{background:linear-gradient(90deg,transparent 0 20%,#f0c78f 20% 78%,transparent 78%);filter:brightness(1.15);}
+.video-clip{transition:width .08s linear!important;}
 .mode-switch button[aria-pressed="true"]{background:#54718f!important;color:#fff!important;border-color:#87a6c9!important;box-shadow:inset 0 0 0 1px #9bb9da55!important;}
 .mode-switch button[aria-pressed="false"]{background:#292e35!important;color:#aeb7c3!important;border-color:#3a414b!important;}
 </style>
