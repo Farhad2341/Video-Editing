@@ -787,7 +787,22 @@ function updateImageCount(){const count=imageLayerCount();$('imageName').textCon
 function imageSlot(i){return images[i]?.slot;}
 function assignPendingImages(){const slots=videoBounds().slice(0,-1);for(const im of images){if(im.slot!=null)continue;const slot=slots.find(t=>!slotHasFootage(t));if(slot!==undefined)im.slot=slot;}}
 function selectLayer(item,kind){selectedLayer={item,kind};render();}
-function bindLayer(clip,item,kind){if(selectedLayer?.item===item||(kind==='image'&&selectedLayer?.kind==='image'&&item.slot!=null&&selectedLayer.item.slot===item.slot))clip.classList.add('selected');clip.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();selectLayer(item,kind);});clip.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();});}
+function bindLayer(clip,item,kind){
+ clip.classList.add('layer-clip');
+ clip.__layerItem=item;
+ if(selectedLayer?.item===item||(kind==='image'&&selectedLayer?.kind==='image'&&item.slot!=null&&selectedLayer.item.slot===item.slot))clip.classList.add('selected');
+ clip.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();selectLayer(item,kind);});
+ clip.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();});
+}
+// Clicking anywhere outside the currently selected media layer clears its selection.
+// Do not re-render here: a pointerdown on another layer must still reach that layer's handler.
+document.addEventListener('pointerdown',e=>{
+ if(!selectedLayer||e.button!==0)return;
+ const clickedLayer=e.target?.closest?.('.layer-clip');
+ if(clickedLayer?.__layerItem===selectedLayer.item)return;
+ selectedLayer=null;
+ document.querySelectorAll('.layer-clip.selected').forEach(el=>el.classList.remove('selected'));
+},true);
 function deleteSelectedLayer(){if(!selectedLayer||restoringProject||importing)return;const {item,kind}=selectedLayer;stopPlayback();endCrop();if(videoEditing)finishVideoEdit();dropPreview=null;if(kind==='image'){
  // Delete every variant of the selected cut slot, not merely the visible format.
  const removed=images.filter(im=>im===item||(item.slot!=null&&im.slot===item.slot));
