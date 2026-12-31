@@ -526,12 +526,26 @@ function rememberYouTubeVideo(draft,title){
 }
 
 let selectedLayer=null;
-function imageAtSlot(i){const b=videoBounds();if(i<0||i>=b.length-1||videoClips.some(v=>v.slot===b[i]))return undefined;return images.find(im=>im.slot===b[i]&&(!im.format||im.format===canvasFormat));}
+// One shared logical footage layer per cut slot; FB/YT captures are media variants.
+function slotHasFootage(slot){return videoClips.some(v=>v.slot===slot)||images.some(im=>im.slot===slot);}
+function imageAtSlot(i,format=canvasFormat){
+ const b=videoBounds();if(i<0||i>=b.length-1||videoClips.some(v=>v.slot===b[i]))return undefined;
+ const slot=b[i],variants=images.filter(im=>im.slot===slot);
+ return variants.find(im=>im.format===format)||variants.find(im=>!im.format)||variants[0];
+}
+function imageLayerCount(){return new Set(images.filter(im=>im.slot!=null).map(im=>im.slot)).size+images.filter(im=>im.slot==null).length;}
+function updateImageCount(){const count=imageLayerCount();$('imageName').textContent=count?`${count}টি ইমেজ যোগ হয়েছে`:'ইমেজ দিন বা ক্লিক করুন';}
 function imageSlot(i){return images[i]?.slot;}
-function assignPendingImages(){const slots=videoBounds().slice(0,-1);for(const im of images){if(im.slot!=null)continue;const slot=slots.find(t=>!videoClips.some(v=>v.slot===t)&&!images.some(x=>x.slot===t));if(slot!==undefined)im.slot=slot;}}
+function assignPendingImages(){const slots=videoBounds().slice(0,-1);for(const im of images){if(im.slot!=null)continue;const slot=slots.find(t=>!slotHasFootage(t));if(slot!==undefined)im.slot=slot;}}
 function selectLayer(item,kind){selectedLayer={item,kind};$('deleteLayer').disabled=false;render();}
-function bindLayer(clip,item,kind){if(selectedLayer?.item===item)clip.classList.add('selected');clip.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.stopPropagation();selectLayer(item,kind);setPlayhead(item.slot);});}
-function deleteSelectedLayer(){if(!selectedLayer||restoringProject||importing)return;const {item,kind}=selectedLayer;stopPlayback();endCrop();if(videoEditing)finishVideoEdit();dropPreview=null;if(kind==='image'){images=images.filter(im=>im!==item);URL.revokeObjectURL(item.url);$('imageName').textContent=images.length?`${images.length} images`:'Upload images';}else{videoClips=videoClips.filter(v=>v!==item);hideVideo();if(!videoClips.some(v=>v.url===item.url)){const el=localVideos.get(item.url);if(el){el.pause();el.removeAttribute('src');el.load();localVideos.delete(item.url);}}}selectedLayer=null;$('deleteLayer').disabled=true;render();saveProject();scheduleBackgroundAudioSync();}
+function bindLayer(clip,item,kind){if(selectedLayer?.item===item||(kind==='image'&&selectedLayer?.kind==='image'&&item.slot!=null&&selectedLayer.item.slot===item.slot))clip.classList.add('selected');clip.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.stopPropagation();selectLayer(item,kind);setPlayhead(item.slot);});}
+function deleteSelectedLayer(){if(!selectedLayer||restoringProject||importing)return;const {item,kind}=selectedLayer;stopPlayback();endCrop();if(videoEditing)finishVideoEdit();dropPreview=null;if(kind==='image'){
+ // Delete every variant of the selected cut slot, not merely the visible format.
+ const removed=images.filter(im=>im===item||(item.slot!=null&&im.slot===item.slot));
+ images=images.filter(im=>!removed.includes(im));
+ for(const im of removed)if(im.url&&!images.some(other=>other.url===im.url))URL.revokeObjectURL(im.url);
+ updateImageCount();
+ }else{videoClips=videoClips.filter(v=>v!==item);hideVideo();if(!videoClips.some(v=>v.url===item.url)){const el=localVideos.get(item.url);if(el){el.pause();el.removeAttribute('src');el.load();localVideos.delete(item.url);}}}selectedLayer=null;$('deleteLayer').disabled=true;render();saveProject();scheduleBackgroundAudioSync();}
 $('deleteLayer').onclick=deleteSelectedLayer;
 document.addEventListener('keydown',e=>{if((e.key!=='Delete'&&e.key!=='Backspace')||e.repeat||['INPUT','TEXTAREA','SELECT'].includes(e.target?.tagName)||e.target?.isContentEditable||document.querySelector('dialog[open]'))return;if(selectedLayer){e.preventDefault();deleteSelectedLayer();}});
 function videoBounds(){return [0,...cuts.filter(x=>x>0&&x<duration).sort((a,b)=>a-b),duration];}
@@ -578,7 +592,7 @@ function nextEmptySlotAfter(video){
  if(idx<0)return null;
  for(let i=idx+1;i<bounds.length-1;i++){
   const slot=bounds[i];
-  if(!videoClips.some(v=>v.slot===slot)&&!images.some(im=>im.slot===slot))return slot;
+  if(!slotHasFootage(slot))return slot;
  }
  return null;
 }
@@ -615,7 +629,7 @@ async function captureVideoFrame(){
   if(!fbBlob)throw new Error('Facebook canvas frame তৈরি করা যায়নি।');
   const stamp=formatClock(currentTime).replace(/[:.]/g,'-');
   const fbFile=new File([fbBlob],`frame-FB-${stamp}.jpg`,{type:'image/jpeg'});
-  addImages([fbFile],false,{slot,format:'FB'});
+  let ytFile=null;
   let ytAdded=false;
   // If the original footage has more pixels than the FB canvas, preserve a full-resolution frame for YT.
   const vw=Math.max(1,videoEl.videoWidth),vh=Math.max(1,videoEl.videoHeight);
@@ -624,10 +638,13 @@ async function captureVideoFrame(){
    ytCanvas.getContext('2d').drawImage(videoEl,0,0,vw,vh);
    const ytBlob=await new Promise(resolve=>ytCanvas.toBlob(resolve,'image/jpeg',.95));
    if(!ytBlob)throw new Error('YouTube high-resolution frame তৈরি করা যায়নি।');
-   const ytFile=new File([ytBlob],`frame-YT-${stamp}-${vw}x${vh}.jpg`,{type:'image/jpeg'});
-   addImages([ytFile],false,{slot,format:'YT'});
+   ytFile=new File([ytBlob],`frame-YT-${stamp}-${vw}x${vh}.jpg`,{type:'image/jpeg'});
    ytAdded=true;
   }
+  // Commit both variants together only if the shared slot is still available.
+  if(restoringProject||importing||!videoClips.includes(source)||!videoBounds().slice(0,-1).includes(slot)||slotHasFootage(slot))throw new Error('Cut Slot changed. আবার চেষ্টা করুন।');
+  addImages([fbFile],false,{slot,format:'FB'});
+  if(ytFile)addImages([ytFile],false,{slot,format:'YT'});
   dropPreview=null;render();saveProject();
   $('videoStatus').textContent=ytAdded
    ?`একই Cut Point ${slot.toFixed(3)}s-এ FB frame (1080×1350) এবং YT high-resolution frame (${vw}×${vh}) যোগ হয়েছে।`
@@ -717,7 +734,7 @@ let clipStartTime=0, clipEndTime=0, clipLocked=false, clipSlot=null, clipSlotLen
 let clipPanFrame=0, clipPanTargetCenter=null, clipPointerActive=false, clipSeekHoldUntil=0;
 const ytReady=new Promise((resolve,reject)=>{if(window.YT?.Player){resolve();return;}window.onYouTubeIframeAPIReady=resolve;const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>reject(Error('YouTube preview unavailable'));document.head.append(script);});
 ytReady.catch(()=>{});
-function emptySlots(){const b=videoBounds();return b.slice(0,-1).map((t,i)=>({t,end:b[i+1],i})).filter(x=>!imageAtSlot(x.i)&&!videoClips.some(v=>v.slot===x.t));}
+function emptySlots(){const b=videoBounds();return b.slice(0,-1).map((t,i)=>({t,end:b[i+1],i})).filter(x=>!slotHasFootage(x.t));}
 function formatSourceTime(seconds){const s=Math.max(0,seconds),m=Math.floor(s/60),r=s-m*60;return String(m).padStart(2,'0')+':'+r.toFixed(3).padStart(6,'0');}
 function chooseClipSlot(){const slots=emptySlots();return slots.find(x=>currentTime>=x.t&&currentTime<x.end)||slots[0]||null;}
 function clipView(){if(!sourceDuration)return {a:0,b:1};const span=sourceDuration/clipZoomFactor;const center=Number.isFinite(clipViewCenter)?clipViewCenter:(clipStartTime+clipEndTime)/2;let a=Math.max(0,Math.min(sourceDuration-span,center-span/2));return {a,b:Math.min(sourceDuration,a+span)};}
@@ -796,7 +813,25 @@ $('videoLink').addEventListener('input',()=>{clearTimeout(sourceDebounce);clearI
 $('videoLink').addEventListener('paste',()=>{clearTimeout(sourceDebounce);setTimeout(()=>{sourceDuration=0;loadSource();},80);});
 $('confirmVideo').onclick=()=>{if(!sourceDuration||!clipSlot||importing)return;clipLocked=true;clipEndTime=clipStartTime+clipSlotLength;sourcePlayer?.pauseVideo();syncClip(false);$('videoStatus').textContent='Start locked. End marker বামে সরিয়ে ক্লিপ ছোট করুন, তারপর ইমপোর্ট চাপুন।';};
 $('closeVideo').onclick=()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceGeneration++;if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoStatus').textContent='';$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');};
-$('importVideo').onclick=async()=>{if(restoringProject||importing||!clipLocked||!clipSlot)return;const status=$('videoStatus');try{const draft=parseVideo($('videoLink').value);if(!videoDraft||videoDraft.id!==draft.id||!sourceDuration)throw Error('ভিডিও আবার লোড করুন');const start=clipStartTime,end=clipEndTime;if(!(end>start)||end-start>clipSlotLength+.0001)throw Error('Invalid clip range');const slot=clipSlot.t,index=videoBounds().indexOf(slot);if(index<0||imageAtSlot(index)||videoClips.some(v=>v.slot===slot))throw Error('নির্বাচিত Cut Slot আর খালি নেই');if(!confirm('নির্বাচিত ভিডিও অংশটি ডাউনলোড করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;importing=true;$('importVideo').disabled=true;stopPlayback();status.textContent='ভিডিও ডাউনলোড হচ্ছে...';const res=await fetch(API_BASE+'/clip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'https://www.youtube.com/watch?v='+draft.id,start,end})});const data=await res.json();if(!res.ok)throw Error(data.error||'Import failed');if(!data.url)throw Error('Server did not return a video URL');const footageURL=new URL(data.url,API_BASE).href;if(videoBounds().indexOf(slot)<0||imageAtSlot(index)||videoClips.some(v=>v.slot===slot))throw Error('Cut Slot changed during download');const sourceTitle=sourcePlayer?.getVideoData?.()?.title||`YouTube video ${draft.id}`;videoClips.push({provider:'local',url:footageURL,start,end,slot,zoom:1,offset:0,sourceUrl:`https://www.youtube.com/watch?v=${draft.id}`,sourceId:draft.id,sourceTitle});rememberYouTubeVideo(draft,sourceTitle);dropPreview=null;render();setPlayhead(slot);saveProject();scheduleBackgroundAudioSync();status.textContent='Footage added to Cut Slot';clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');}catch(e){status.textContent=e instanceof TypeError?'Python Server সংযোগ পাওয়া যায়নি। Start.bat চালু করুন।':e.message;}finally{importing=false;$('importVideo').disabled=!clipLocked;}};
+$('importVideo').onclick=async()=>{if(restoringProject||importing||!clipLocked||!clipSlot)return;const status=$('videoStatus');try{const draft=parseVideo($('videoLink').value);if(!videoDraft||videoDraft.id!==draft.id||!sourceDuration)throw Error('ভিডিও আবার লোড করুন');const start=clipStartTime,end=clipEndTime;if(!(end>start)||end-start>clipSlotLength+.0001)throw Error('Invalid clip range');const slot=clipSlot.t,index=videoBounds().indexOf(slot);if(index<0||slotHasFootage(slot))throw Error('নির্বাচিত Cut Slot আর খালি নেই');if(!confirm('নির্বাচিত ভিডিও অংশটি ডাউনলোড করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;importing=true;$('importVideo').disabled=true;stopPlayback();status.textContent='ভিডিও ডাউনলোড হচ্ছে...';const res=await fetch(API_BASE+'/clip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'https://www.youtube.com/watch?v='+draft.id,start,end})});const data=await res.json();if(!res.ok)throw Error(data.error||'Import failed');if(!data.url)throw Error('Server did not return a video URL');const footageURL=new URL(data.url,API_BASE).href;if(videoBounds().indexOf(slot)<0||slotHasFootage(slot))throw Error('Cut Slot changed during download');const sourceTitle=sourcePlayer?.getVideoData?.()?.title||`YouTube video ${draft.id}`;videoClips.push({provider:'local',url:footageURL,start,end,slot,zoom:1,offset:0,sourceUrl:`https://www.youtube.com/watch?v=${draft.id}`,sourceId:draft.id,sourceTitle});rememberYouTubeVideo(draft,sourceTitle);dropPreview=null;render();setPlayhead(slot);saveProject();scheduleBackgroundAudioSync();status.textContent='Footage added to Cut Slot';clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');}catch(e){status.textContent=e instanceof TypeError?'Python Server সংযোগ পাওয়া যায়নি। Start.bat চালু করুন।':e.message;}finally{importing=false;$('importVideo').disabled=!clipLocked;}};
+// Gold multiply for YT photos only. Cache tinted pixels and preserve alpha,
+// so transparent corners stay transparent and the white outline stays white.
+const ytGoldCache=new WeakMap();
+function ytGoldImage(source,owner=source,revision='original'){
+ const w=source.naturalWidth||source.width,h=source.naturalHeight||source.height;
+ const cached=ytGoldCache.get(owner);
+ if(cached&&cached.revision===revision&&cached.canvas.width===w&&cached.canvas.height===h)return cached.canvas;
+ const canvas=cached?.canvas||document.createElement('canvas');
+ canvas.width=w;canvas.height=h;
+ const c=canvas.getContext('2d',{willReadFrequently:true});
+ c.drawImage(source,0,0,w,h);
+ // Exact RGB Multiply with #FFD700: R*255/255, G*215/255, B*0/255.
+ // Keep the original alpha channel, unlike a solid fill on a transparent image.
+ const pixels=c.getImageData(0,0,w,h),data=pixels.data;
+ for(let i=0;i<data.length;i+=4){data[i+1]=Math.round(data[i+1]*215/255);data[i+2]=0;}
+ c.putImageData(pixels,0,0);
+ ytGoldCache.set(owner,{revision,canvas});return canvas;
+}
 function paintYTImageFromFB(item,imageIndex,sortedCuts){
  // YT portrait-source layout: keep the FB foreground composition unchanged,
  // scale that complete 1080x1350 layer to 864x1080, and extend a blurred
@@ -835,6 +870,9 @@ function paintYTImageFromFB(item,imageIndex,sortedCuts){
  const bleed=Math.ceil(blurPx*3);
  ctx.drawImage(img,-bleed,bgY-bleed,bgW+bleed*2,bgH+bleed*2);
  ctx.restore();
+ // Apply the same gold Multiply as the FB background, before the uploaded overlay.
+ ctx.save();ctx.globalCompositeOperation='multiply';ctx.globalAlpha=1;
+ ctx.fillStyle='#FFD700';ctx.fillRect(0,0,W,H);ctx.restore();
  // Preserve the independent YT overlay opacity; the overlay remains below foreground.
  if(overlayImage&&overlayImage.naturalWidth){
   const ow=overlayImage.naturalWidth,oh=overlayImage.naturalHeight;
@@ -848,7 +886,7 @@ function paintYTImageFromFB(item,imageIndex,sortedCuts){
  if(fbTwin){
   // Camera-captured pairs: use the exact FB canvas capture as the YT foreground.
   // This guarantees the same visible upper layer without re-cropping or zooming it.
-  fctx.drawImage(fbTwin.img,0,0,FBW,FBH);
+  fctx.drawImage(ytGoldImage(fbTwin.img),0,0,FBW,FBH);
  }else if(mode==='edit'){
   const layerDuration=Math.max(0,end-start);
   const startScale=Math.max(.05,maxScale-(speed/100)*layerDuration);
@@ -876,12 +914,12 @@ function paintYTImageFromFB(item,imageIndex,sortedCuts){
   const radius=Math.min(fw2,fh2)*cornerRadius/100;
   fctx.save();
   if(rotation){fctx.translate(x+fw2/2,y+fh2/2);fctx.rotate(rotation);fctx.translate(-x-fw2/2,-y-fh2/2);}
-  fctx.save();fctx.beginPath();fctx.moveTo(x+radius,y);fctx.arcTo(x+fw2,y,x+fw2,y+fh2,radius);fctx.arcTo(x+fw2,y+fh2,x,y+fh2,radius);fctx.arcTo(x,y+fh2,x,y,radius);fctx.arcTo(x,y,x+fw2,y,radius);fctx.closePath();fctx.clip();fctx.drawImage(frame,x,y,fw2,fh2);fctx.restore();
+  fctx.save();fctx.beginPath();fctx.moveTo(x+radius,y);fctx.arcTo(x+fw2,y,x+fw2,y+fh2,radius);fctx.arcTo(x+fw2,y+fh2,x,y+fh2,radius);fctx.arcTo(x,y+fh2,x,y,radius);fctx.arcTo(x,y,x+fw2,y,radius);fctx.closePath();fctx.clip();fctx.drawImage(ytGoldImage(frame,item,['mixed',gx,gy,fbScale,fw,fh].join(':')),x,y,fw2,fh2);fctx.restore();
   const stroke=Math.min(borderWidth,fw2/2,fh2/2);
   if(stroke>0){const inset=stroke/2,bx=x+inset,by=y+inset,bw=fw2-stroke,bh=fh2-stroke,br=Math.max(0,Math.min(radius-inset,bw/2,bh/2));fctx.save();fctx.beginPath();fctx.moveTo(bx+br,by);fctx.arcTo(bx+bw,by,bx+bw,by+bh,br);fctx.arcTo(bx+bw,by+bh,bx,by+bh,br);fctx.arcTo(bx,by+bh,bx,by,br);fctx.arcTo(bx,by,bx+bw,by,br);fctx.closePath();fctx.strokeStyle='#fff';fctx.lineWidth=stroke;fctx.stroke();fctx.restore();}
   fctx.restore();
  }else{
-  fctx.drawImage(img,gx,gy,iw*fbScale,ih*fbScale);
+  fctx.drawImage(ytGoldImage(img),gx,gy,iw*fbScale,ih*fbScale);
  }
  // Same FB foreground layer, unchanged in scale/crop; only fit the portrait
  // composition to the 16:9 canvas height. No extra YT zoom is applied.
@@ -986,7 +1024,7 @@ function paint(){
    ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);
    ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);
    ctx.arcTo(x,y,x+w,y,r);ctx.closePath();ctx.clip();
-   ctx.drawImage(frame.canvas,x,y,w,h);ctx.restore();
+   ctx.drawImage(canvasFormat==='YT'?ytGoldImage(frame.canvas,item,'native:'+item.snapshotKey):frame.canvas,x,y,w,h);ctx.restore();
    // Draw adjustable white stroke inside the rounded image edge.
    const stroke=Math.min(borderWidth,w/2,h/2);
    if(stroke>0){
@@ -999,7 +1037,7 @@ function paint(){
    ctx.strokeStyle='#ffffff';ctx.lineWidth=stroke;ctx.stroke();ctx.restore();
    }
    ctx.restore();
-  }else ctx.drawImage(item.img,g.x,g.y,item.img.naturalWidth*g.scale,item.img.naturalHeight*g.scale);
+  }else ctx.drawImage(canvasFormat==='YT'?ytGoldImage(item.img):item.img,g.x,g.y,item.img.naturalWidth*g.scale,item.img.naturalHeight*g.scale);
   if(editItem===item)updateGhost(item,g);
  }
 }
@@ -1026,7 +1064,7 @@ function addImages(files,save=true,record=null){
   images.push(item);if(!record)assignPendingImages();
   img.onload=async()=>{if(!images.includes(item))return;render();if(mode==='image'&&item===images[images.length-1]&&!isPlaying){dropPreview=item;paint()}item.focus=await findFocus(img);if(!images.includes(item))return;if(!getImageManual(item))paint();saveProject()};img.src=url;
  });
- $('imageName').textContent=images.length?`${images.length}টি ইমেজ যোগ হয়েছে`:'ইমেজ দিন বা ক্লিক করুন';
+ updateImageCount();
  paint();render();if(save)saveProject();scheduleBackgroundAudioSync();
 }
 function render(){
@@ -1038,10 +1076,10 @@ function render(){
  $('audioTrack').querySelectorAll('.clip,.marker').forEach(x=>x.remove());
  
  const points=[0,...cuts.filter(x=>x>0&&x<total).sort((a,b)=>a-b),total];
- images.forEach((im,i)=>{
-  if(im.format&&im.format!==canvasFormat)return;
-  const start=imageSlot(i)??total,end=points[points.indexOf(start)+1]??total;
-  if(start>=total)return;
+ // Draw one timeline layer per occupied cut, selecting the current format's media.
+ points.slice(0,-1).forEach((start,i)=>{
+  const im=imageAtSlot(i);if(!im)return;
+  const end=points[i+1];
   const clip=document.createElement('div');clip.className=mode==='edit'?'clip animated-clip':'clip';clip.style.left=(start*scale)+'px';clip.style.width=Math.max(24,(end-start)*scale-3)+'px';clip.textContent=PRESETS[points.indexOf(start)%PRESETS.length];bindLayer(clip,im,'image');$('imageTrack').append(clip);
  });
  videoClips.forEach(v=>{
@@ -1170,13 +1208,10 @@ const BG_AUDIO_API=API_BASE;
 let bgAudioEnabled=false, bgAudioUploadPromise=Promise.resolve(), bgAudioSyncTimer=0;
 function backgroundAudioQueue(){
  const points=[0,...cuts.filter(x=>x>0&&x<duration).sort((a,b)=>a-b),Math.max(duration,1)];
- const filled=new Set();
- for(const im of images){if(im.slot!=null)filled.add(Number(im.slot));}
- for(const v of videoClips){filled.add(Number(v.slot));}
  const queue=[];
  for(let i=0;i<points.length-1;i++){
   const start=points[i],end=points[i+1];
-  if(end>start&&!filled.has(start))queue.push({slot:start,start,end});
+  if(end>start&&!slotHasFootage(start))queue.push({slot:start,start,end});
  }
  return queue;
 }
@@ -1284,8 +1319,8 @@ async function applyProjectState(snapshot){
   else $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';
   for(const rec of snapshot.images||[]){if(!rec.file)continue;addImages([rec.file],false,rec);const item=images[images.length-1];if(item){item.manual=rec.manual;item.canvasStates=rec.canvasStates?JSON.parse(JSON.stringify(rec.canvasStates)):item.canvasStates;item.focus=rec.focus||item.focus;}}
   if((snapshot.images||[]).some(r=>!('slot' in r)))assignPendingImages();
-  selectedLayer=null;$('deleteLayer').disabled=true;dropPreview=null;renderVideoHistory();render();
-  const persisted=projectState();await overlayStore('project',persisted);lastHistorySnapshot=cloneProjectState(persisted);
+  selectedLayer=null;$('deleteLayer').disabled=true;dropPreview=null;updateImageCount();renderVideoHistory();render();
+  const persisted=projectState();await overlayStore('project',persisted);lastHistorySnapshot=cloneProjectState(persisted);scheduleBackgroundAudioSync();
  }finally{restoringProject=false;historyBusy=false;}
 }
 async function runHistory(direction){
