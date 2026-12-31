@@ -2336,6 +2336,18 @@ body:not(.source-selecting) #videoLink{display:block!important;width:100%!import
 .mode-switch button[aria-pressed="false"]{background:#292e35!important;color:#aeb7c3!important;border-color:#3a414b!important;}
 </style>
 
+
+<style>
+/* Keep the pointer unchanged when hovering over timeline layer clips and resize handles. */
+#textTrack .clip,
+#imageTrack .clip,
+#audioTrack .clip,
+#tracks .video-resize-handle,
+#tracks .video-resize-handle:hover,
+#tracks .video-resize-handle:active {
+  cursor: default !important;
+}
+</style>
 </body>
 
 <style>
