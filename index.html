@@ -799,7 +799,9 @@ function bindLayer(clip,item,kind){
 // Avoid a later click fallback: selecting a layer re-renders its clip on pointerdown,
 // which can leave the subsequent click event targeting a stale, detached element.
 function clearLayerSelectionOutside(event){
- if(!selectedLayer)return;
+ // Text layers use selectedTextLayer while image/video layers use selectedLayer.
+ // Check both states; otherwise a text-only selection survives outside clicks.
+ if(!selectedLayer&&!selectedTextLayer)return;
  const path=typeof event.composedPath==='function'?event.composedPath():[event.target];
  const insideLayer=path.some(node=>node && node.classList && node.classList.contains('layer-clip'));
  if(insideLayer)return;
