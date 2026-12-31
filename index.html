@@ -744,13 +744,8 @@ scriptArea.addEventListener('pointerup',()=>{scriptPointerSelecting=false;reques
 scriptArea.addEventListener('pointercancel',()=>{scriptPointerSelecting=false;hideScriptConfirm();});
 for(const eventName of ['keyup','select','input','scroll'])scriptArea.addEventListener(eventName,()=>requestAnimationFrame(updateScriptSelection));
 window.addEventListener('resize',updateScriptSelection);
-// Any new click clears an existing text selection in either editor. Keep Confirm clickable.
-document.addEventListener('pointerdown',e=>{
- if(e.target===scriptConfirm||scriptConfirm.contains(e.target))return;
- clearTextareaSelection(scriptArea);
- clearTextareaSelection(textArea);
- hideScriptConfirm();
-},true);
+// Text/script selections are preserved when clicking elsewhere in the layout.
+// They are cleared only by an explicit click on the timeline time ruler.
 scriptConfirm.addEventListener('pointerdown',e=>e.preventDefault());
 scriptConfirm.addEventListener('click',()=>{
  const start=scriptArea.selectionStart,end=scriptArea.selectionEnd;
@@ -1901,16 +1896,9 @@ trackArea.addEventListener('wheel',e=>{
  if(!scrollFrame)scrollFrame=requestAnimationFrame(animateTimelineScroll);
 },{passive:false});
 trackArea.addEventListener('pointerdown',e=>{
- // Clicking anywhere in the timeline transfers keyboard focus away from both
- // text editors, so Space controls playback instead of inserting a space.
+ // Clicking other timeline tracks must not disturb the text/script editor caret
+ // or its current selection. Only the time ruler below performs that action.
  stopTimelineScroll();manualScrollUntil=performance.now()+500;
- if(typeof scriptArea!=='undefined'){
-  clearTextareaSelection(scriptArea);
-  clearTextareaSelection(textArea);
-  hideScriptConfirm();
-  if(document.activeElement===scriptArea||document.activeElement===textArea)document.activeElement.blur();
- }
- trackArea.focus({preventScroll:true});
 },true);
 
 function timeFromPointer(e){const r=trackArea.getBoundingClientRect();return Math.max(0,(e.clientX-r.left+trackArea.scrollLeft)/timelineScale)}
@@ -1925,6 +1913,13 @@ let draggingRuler=false;
 timelineRuler.addEventListener('pointerdown',e=>{
  if(e.button!==0)return;
  e.preventDefault();e.stopPropagation();
+ // A click on the time ruler is the one intentional action that clears editor
+ // selections and transfers keyboard focus to the timeline for Space playback.
+ clearTextareaSelection(scriptArea);
+ clearTextareaSelection(textArea);
+ hideScriptConfirm();
+ if(document.activeElement===scriptArea||document.activeElement===textArea)document.activeElement.blur();
+ trackArea.focus({preventScroll:true});
  draggingRuler=true;
  timelineRuler.setPointerCapture(e.pointerId);
  stopTimelineScroll();manualScrollUntil=performance.now()+700;
