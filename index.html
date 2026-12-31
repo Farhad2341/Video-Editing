@@ -335,6 +335,26 @@ let audioFile=null, audioURL='',images=[],cuts=[],duration=30,currentTime=0,isPl
 let timelineScale=70;
 const MIN_TIMELINE_SCALE=18, MAX_TIMELINE_SCALE=280;
 const PRESETS=["Right Slide","Left Slide","Top Slide","Bottom Slide","Rotation Zoom","Diagonal Glide","Precision Slide"];
+// YT repeats the first five existing animations; FB keeps all seven.
+const YT_PRESETS=PRESETS.slice(0,5);
+function activeImagePresets(){return canvasFormat==='YT'?YT_PRESETS:PRESETS;}
+function isYTFullWidthImage(item){
+ const w=item?.img?.naturalWidth,h=item?.img?.naturalHeight;
+ return !!(w&&h&&(w-h>=200));
+}
+function isYTPortraitImage(item,format=canvasFormat){
+ return format==='YT'&&!!item?.img?.naturalWidth&&!isYTFullWidthImage(item);
+}
+function imageAnimationPreset(index,item,format=canvasFormat){
+ const preset=index%(format==='YT'?YT_PRESETS.length:PRESETS.length);
+ const iw=item?.img?.naturalWidth,ih=item?.img?.naturalHeight;
+ // FB-style portrait foreground in YT: convert horizontal entries to vertical ones.
+ if(iw&&ih&&isYTPortraitImage(item,format)){
+  if(preset===0)return 2; // Right Slide becomes Top Slide.
+  if(preset===1)return 3; // Left Slide becomes Bottom Slide.
+ }
+ return preset;
+}
 let dropPreview=null, editItem=null, drag=null;
 const entrySeconds=0.50;
 let overlayImage=null, overlayURL="", overlayOpacity=.10, overlayVersion=0;
@@ -351,7 +371,9 @@ function getImageCanvasState(item,format=canvasFormat){
 }
 function getImageManual(item,format=canvasFormat){return getImageCanvasState(item,format).manual||null;}
 function setImageManual(item,manual){
- const state=getImageCanvasState(item);state.manual={...manual};
+ const state=getImageCanvasState(item);
+ if(isYTPortraitImage(item)){state.portraitManual={...manual};return;}
+ state.manual={...manual};
  // Keep the legacy manual field in sync with FB for older project compatibility.
  if(canvasFormat==='FB')item.manual={...manual};
 }
@@ -361,6 +383,18 @@ function getVideoCanvasState(item,format=canvasFormat){
   item.canvasStates[format]=format==='FB'?{zoom:item.zoom||1,offset:item.offset||0}:{zoom:1,offset:0};
  }
  return item.canvasStates[format];
+}
+function isYTPortraitVideo(v){
+ if(canvasFormat!=='YT')return false;
+ const el=getLocal(v);
+ return el.videoWidth>0&&(el.videoWidth!==1920||el.videoHeight!==1080);
+}
+function videoViewport(v){return cropViewport(isYTPortraitVideo(v));}
+function videoCropState(v,write=false){
+ const state=getVideoCanvasState(v);
+ if(!isYTPortraitVideo(v))return state;
+ if(!state.portrait&&write){const fb=getVideoCanvasState(v,'FB');state.portrait={zoom:fb.zoom||1,offset:fb.offset||0};}
+ return state.portrait||getVideoCanvasState(v,'FB');
 }
 function setCanvasFormat(next,persist=true){
  if(next!=='FB'&&next!=='YT')return;
@@ -384,25 +418,38 @@ let mode="edit";
 const speed=6, maxScale=0.87, cornerRadius=5, borderWidth=4;
 const preview=stage.parentElement, ghost=$('cropGhost');
 function activeItem(){return dropPreview || imageAtSlot(cuts.filter(x=>x>0&&currentTime>=x).length);}
+// A YT portrait card has its own 1080x1350 crop coordinates. Map them
+// into the centered 864x1080 viewport without changing the FB edit.
+function cropViewport(portrait=false){
+ if(portrait){const fit=stage.height/1350;return {w:1080,h:1350,fit,x:(stage.width-1080*fit)/2,y:0};}
+ return {w:stage.width,h:stage.height,fit:1,x:0,y:0};
+}
+function imageViewport(item){return cropViewport(isYTPortraitImage(item));}
+function imageCropManual(item){
+ if(isYTPortraitImage(item))return getImageCanvasState(item,'YT').portraitManual||getImageManual(item,'FB');
+ return getImageManual(item);
+}
 function geometry(item){
+ const vp=imageViewport(item);
  const iw=item.img.naturalWidth,ih=item.img.naturalHeight;
  const f=item.focus||{x:.5,y:.5};
  const fx=Math.max(0,Math.min(1,f.x))*iw;
  const fy=Math.max(0,Math.min(1,f.y))*ih;
  // Fit height first, then enlarge only enough to cover the width.
- const scale=Math.max(stage.height/ih,stage.width/iw);
- const x=Math.min(0,Math.max(stage.width-iw*scale,stage.width/2-fx*scale));
- const y=Math.min(0,Math.max(stage.height-ih*scale,stage.height/2-fy*scale));
- const m=getImageManual(item)||{scale,x,y};
- const minX=stage.width-iw*m.scale,minY=stage.height-ih*m.scale;
- return {scale:Math.max(scale,m.scale),x:Math.max(minX,Math.min(0,m.x)),y:Math.max(minY,Math.min(0,m.y))};
+ const scale=Math.max(vp.h/ih,vp.w/iw);
+ const x=Math.min(0,Math.max(vp.w-iw*scale,vp.w/2-fx*scale));
+ const y=Math.min(0,Math.max(vp.h-ih*scale,vp.h/2-fy*scale));
+ const m=imageCropManual(item)||{scale,x,y};
+ const actualScale=Math.max(scale,m.scale);
+ const minX=vp.w-iw*(canvasFormat==='YT'?actualScale:m.scale),minY=vp.h-ih*(canvasFormat==='YT'?actualScale:m.scale);
+ return {scale:actualScale,x:Math.max(minX,Math.min(0,m.x)),y:Math.max(minY,Math.min(0,m.y))};
 }
-function endCrop(){stopZoom();editItem=null;drag=null;preview.classList.remove('editing');ghost.removeAttribute('src');}
+function endCrop(){if(canvasFormat==='YT'&&editItem&&zoomTarget!==null)saveProject();stopZoom();editItem=null;drag=null;preview.classList.remove('editing');ghost.removeAttribute('src');}
 function updateGhost(item,g){
  const r=stage.getBoundingClientRect(),p=preview.getBoundingClientRect();
- const kx=stage.clientWidth/stage.width,ky=stage.clientHeight/stage.height;
- ghost.src=item.url;ghost.style.left=(r.left-p.left+stage.clientLeft-preview.clientLeft+g.x*kx)+'px';ghost.style.top=(r.top-p.top+stage.clientTop-preview.clientTop+g.y*ky)+'px';
- ghost.style.width=item.img.naturalWidth*g.scale*kx+'px';ghost.style.height=item.img.naturalHeight*g.scale*ky+'px';
+ const kx=stage.clientWidth/stage.width,ky=stage.clientHeight/stage.height,vp=imageViewport(item);
+ ghost.src=item.url;ghost.style.left=(r.left-p.left+stage.clientLeft-preview.clientLeft+(vp.x+g.x*vp.fit)*kx)+'px';ghost.style.top=(r.top-p.top+stage.clientTop-preview.clientTop+(vp.y+g.y*vp.fit)*ky)+'px';
+ ghost.style.width=item.img.naturalWidth*g.scale*vp.fit*kx+'px';ghost.style.height=item.img.naturalHeight*g.scale*vp.fit*ky+'px';
 }
 function toggleCrop(){if(mode!=="image")return;if(editItem){endCrop();paint();return;}const item=activeItem();if(!item?.img.naturalWidth)return;stopPlayback();editItem=item;preview.classList.add('editing');paint();}
 stage.addEventListener('dblclick',toggleCrop);$('cropDone').addEventListener('click',()=>{endCrop();paint()});
@@ -412,19 +459,19 @@ function stopZoom(){cancelAnimationFrame(zoomFrame);zoomFrame=0;zoomTarget=null;
 function animateZoom(){
  zoomFrame=0;
  if(!editItem||zoomTarget===null){stopZoom();return;}
- const g=geometry(editItem),iw=editItem.img.naturalWidth,ih=editItem.img.naturalHeight;
+ const g=geometry(editItem),vp=imageViewport(editItem),iw=editItem.img.naturalWidth,ih=editItem.img.naturalHeight;
  const diff=zoomTarget-g.scale;
  const done=Math.abs(diff)<g.scale*.0001;
  const scale=done?zoomTarget:g.scale+diff*.18;
  const nx=g.x+(g.scale-scale)*iw/2,ny=g.y+(g.scale-scale)*ih/2;
-  setImageManual(editItem,{scale,x:Math.max(stage.width-iw*scale,Math.min(0,nx)),y:Math.max(stage.height-ih*scale,Math.min(0,ny))});
+  setImageManual(editItem,{scale,x:Math.max(vp.w-iw*scale,Math.min(0,nx)),y:Math.max(vp.h-ih*scale,Math.min(0,ny))});
  paint();
  if(done){zoomTarget=null;saveProject();}else zoomFrame=requestAnimationFrame(animateZoom);
 }
 preview.addEventListener('wheel',e=>{
  if(!editItem)return;
  e.preventDefault();
- const g=geometry(editItem),base=stage.height/editItem.img.naturalHeight;
+ const g=geometry(editItem),vp=imageViewport(editItem),base=canvasFormat==='YT'?Math.max(vp.h/editItem.img.naturalHeight,vp.w/editItem.img.naturalWidth):stage.height/editItem.img.naturalHeight;
  const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?stage.clientHeight:1);
  const step=Math.max(-1,Math.min(1,delta/100));
  zoomTarget=Math.max(base,Math.min(base*20,(zoomTarget??g.scale)*Math.exp(-step*.015)));
@@ -433,8 +480,8 @@ preview.addEventListener('wheel',e=>{
 },{passive:false});
 for(const el of [stage,ghost]){
  el.addEventListener('pointerdown',e=>{if(!editItem||e.button!==0)return;stopZoom();const g=geometry(editItem);drag={id:e.pointerId,x:e.clientX,y:e.clientY,g:{...g}};el.setPointerCapture(e.pointerId);});
- el.addEventListener('pointermove',e=>{if(!drag||!editItem||drag.id!==e.pointerId)return;const g=drag.g;const dx=(e.clientX-drag.x)*stage.width/stage.clientWidth,dy=(e.clientY-drag.y)*stage.height/stage.clientHeight;
-  setImageManual(editItem,{scale:g.scale,x:Math.max(stage.width-editItem.img.naturalWidth*g.scale,Math.min(0,g.x+dx)),y:Math.max(stage.height-editItem.img.naturalHeight*g.scale,Math.min(0,g.y+dy))});paint();});
+ el.addEventListener('pointermove',e=>{if(!drag||!editItem||drag.id!==e.pointerId)return;const g=drag.g,vp=imageViewport(editItem);const dx=(e.clientX-drag.x)*stage.width/(stage.clientWidth*vp.fit),dy=(e.clientY-drag.y)*stage.height/(stage.clientHeight*vp.fit);
+  setImageManual(editItem,{scale:g.scale,x:Math.max(vp.w-editItem.img.naturalWidth*g.scale,Math.min(0,g.x+dx)),y:Math.max(vp.h-editItem.img.naturalHeight*g.scale,Math.min(0,g.y+dy))});paint();});
  for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,()=>{if(drag)saveProject();drag=null});
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&editItem){endCrop();paint()}});
@@ -558,13 +605,32 @@ Object.assign(videoGhost.style,{position:'absolute',zIndex:1,opacity:'.28',displ
 function clearVideoGhost(){videoGhost.style.display='none';stage.style.outline='';}
 const hit=document.createElement('div');Object.assign(hit.style,{position:'absolute',inset:'0',zIndex:9,pointerEvents:'auto',touchAction:'none'});mask.append(hit);
 const done=document.createElement('button');done.textContent='Done';Object.assign(done.style,{position:'absolute',right:'8px',bottom:'8px',zIndex:10,display:'none',pointerEvents:'auto'});mask.append(done);
-function finishVideoEdit(){videoEditing=null;videoDrag=null;done.style.display='none';hit.style.cursor='default';clearVideoGhost();saveProject();}
+function finishVideoEdit(){stopVideoZoom();videoEditing=null;videoDrag=null;done.style.display='none';hit.style.cursor='default';clearVideoGhost();saveProject();}
 done.onclick=finishVideoEdit;
 hit.ondblclick=()=>{if(mode!=='image'||!activeVideo)return;if(videoEditing){finishVideoEdit();return;}stopPlayback();videoEditing=activeVideo;done.style.display='block';hit.style.cursor='grab';paint();};
-hit.onpointerdown=e=>{if(mode!=='image'||!videoEditing||e.button!==0)return;e.preventDefault();videoDrag={x:e.clientX,offset:getVideoCanvasState(videoEditing).offset||0,id:e.pointerId};hit.setPointerCapture(e.pointerId);};
-hit.onpointermove=e=>{if(mode!=='image'||!videoDrag||!videoEditing)return;if(e.pointerId!==videoDrag.id)return;const w=mask.clientWidth,h=mask.clientHeight;const videoState=getVideoCanvasState(videoEditing);const limit=Math.max(0,(Math.max(w,h*((getLocal(videoEditing).videoWidth||16)/(getLocal(videoEditing).videoHeight||9)))*(videoState.zoom||1)-w)/(2*Math.max(1,w)));videoState.offset=Math.max(-limit,Math.min(limit,videoDrag.offset+(e.clientX-videoDrag.x)/Math.max(1,w)));paint();};
+hit.onpointerdown=e=>{if(mode!=='image'||!videoEditing||e.button!==0)return;e.preventDefault();stopVideoZoom();videoDrag={x:e.clientX,offset:videoCropState(videoEditing).offset||0,id:e.pointerId};hit.setPointerCapture(e.pointerId);};
+hit.onpointermove=e=>{if(mode!=='image'||!videoDrag||!videoEditing)return;if(e.pointerId!==videoDrag.id)return;const vp=videoViewport(videoEditing),w=mask.clientWidth*vp.w*vp.fit/stage.width,h=mask.clientHeight*vp.h*vp.fit/stage.height;const videoState=videoCropState(videoEditing,true);const limit=Math.max(0,(Math.max(w,h*((getLocal(videoEditing).videoWidth||16)/(getLocal(videoEditing).videoHeight||9)))*(videoState.zoom||1)-w)/(2*Math.max(1,w)));videoState.offset=Math.max(-limit,Math.min(limit,videoDrag.offset+(e.clientX-videoDrag.x)/Math.max(1,w)));paint();};
 hit.onpointerup=hit.onpointercancel=hit.onlostpointercapture=()=>{videoDrag=null;if(videoEditing)saveProject();};
-hit.addEventListener('wheel',e=>{if(mode!=='image'||!videoEditing)return;e.preventDefault();const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?mask.clientHeight:1);{const vs=getVideoCanvasState(videoEditing);vs.zoom=Math.max(.1,Math.min(20,(vs.zoom||1)*Math.exp(-Math.max(-1,Math.min(1,delta/100))*.015)));}paint();saveProject();},{passive:false});
+let videoZoomFrame=0,videoZoomTarget=null;
+function stopVideoZoom(){if(videoZoomFrame)cancelAnimationFrame(videoZoomFrame);videoZoomFrame=0;videoZoomTarget=null;}
+function animateVideoZoom(){
+ videoZoomFrame=0;
+ if(!videoEditing||canvasFormat!=='YT'||videoZoomTarget===null){stopVideoZoom();return;}
+ const vs=videoCropState(videoEditing,true),z=vs.zoom||1,diff=videoZoomTarget-z,finished=Math.abs(diff)<z*.0001;
+ vs.zoom=finished?videoZoomTarget:z+diff*.18;
+ paint();
+ if(finished){videoZoomTarget=null;saveProject();}else videoZoomFrame=requestAnimationFrame(animateVideoZoom);
+}
+hit.addEventListener('wheel',e=>{
+ if(mode!=='image'||!videoEditing)return;e.preventDefault();
+ const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?mask.clientHeight:1);
+ const factor=Math.exp(-Math.max(-1,Math.min(1,delta/100))*.015);
+ const vs=videoCropState(videoEditing,true);
+ if(canvasFormat==='YT'){
+  videoDrag=null;videoZoomTarget=Math.max(.1,Math.min(20,(videoZoomTarget??vs.zoom??1)*factor));
+  if(!videoZoomFrame)videoZoomFrame=requestAnimationFrame(animateVideoZoom);
+ }else{vs.zoom=Math.max(.1,Math.min(20,(vs.zoom||1)*factor));paint();saveProject();}
+},{passive:false});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&videoEditing)finishVideoEdit();});
 const localVideos=new Map();
 const ytFbFrameCanvases=new WeakMap();
@@ -688,7 +754,7 @@ function updateVideo(){
    ctx.drawImage(el,bgX-bleed,bgY-bleed,bgW+bleed*2,bgH+bleed*2);
    ctx.restore();
    // Build the foreground from the same 1080x1350 framing currently used by FB.
-   const fbState=getVideoCanvasState(v,'FB'),fbZoom=fbState.zoom||1;
+   const fbState=videoCropState(v),fbZoom=fbState.zoom||1;
    const fbScale=Math.max(1080/vw,1350/vh)*fbZoom;
    const fbW=vw*fbScale,fbH=vh*fbScale;
    const fbLimit=Math.max(0,(fbW-1080)/2);
@@ -697,7 +763,7 @@ function updateVideo(){
    let fbFrame=ytFbFrameCanvases.get(v);
    if(!fbFrame){fbFrame=document.createElement('canvas');fbFrame.width=1080;fbFrame.height=1350;ytFbFrameCanvases.set(v,fbFrame);}
    const fbCtx=fbFrame.getContext('2d');
-   fbCtx.drawImage(el,fbX,fbY,fbW,fbH);
+   fbCtx.clearRect(0,0,1080,1350);fbCtx.drawImage(el,fbX,fbY,fbW,fbH);
    // Fit the FB portrait composition to the YT canvas height (864x1080).
    const fgW=stage.height*(1080/1350),fgH=stage.height;
    const fgX=(stage.width-fgW)/2,fgY=(stage.height-fgH)/2;
@@ -713,9 +779,16 @@ function updateVideo(){
    ctx.moveTo(fgX+radius,fgY);ctx.arcTo(fgX+fgW,fgY,fgX+fgW,fgY+fgH,radius);
    ctx.arcTo(fgX+fgW,fgY+fgH,fgX,fgY+fgH,radius);ctx.arcTo(fgX,fgY+fgH,fgX,fgY,radius);
    ctx.arcTo(fgX,fgY,fgX+fgW,fgY,radius);ctx.closePath();ctx.stroke();ctx.restore();
-   clearVideoGhost();
+   if(videoEditing===v&&mode==='image'){
+    const fit=fgH/1350,kx=stage.clientWidth/stage.width,ky=stage.clientHeight/stage.height;
+    const gw=Math.max(1,Math.min(1920,vw)),gh=Math.max(1,Math.round(gw*vh/vw));
+    if(videoGhost.width!==gw||videoGhost.height!==gh){videoGhost.width=gw;videoGhost.height=gh;}
+    videoGhost.getContext('2d').drawImage(el,0,0,gw,gh);
+    Object.assign(videoGhost.style,{display:'block',left:(r.left-p.left+stage.clientLeft-preview.clientLeft+(fgX+fbX*fit)*kx)+'px',top:(r.top-p.top+stage.clientTop-preview.clientTop+(fgY+fbY*fit)*ky)+'px',width:fbW*fit*kx+'px',height:fbH*fit*ky+'px'});
+    stage.style.outline='2px solid #77df91';
+   }else clearVideoGhost();
   }else{
-   const vs=getVideoCanvasState(v),z=vs.zoom||1,scale=Math.max(stage.width/vw,stage.height/vh)*z,w=vw*scale,h=vh*scale;const lim=Math.max(0,(w-stage.width)/2);const off=Math.max(-lim,Math.min(lim,(vs.offset||0)*stage.width));const x=(stage.width-w)/2+off,y=(stage.height-h)/2;ctx.drawImage(el,x,y,w,h);
+   const vs=getVideoCanvasState(v),z=vs.zoom||1,scale=Math.max(stage.width/vw,stage.height/vh)*z,w=vw*scale,h=vh*scale;const lim=Math.max(0,(w-stage.width)/2);const off=Math.max(-lim,Math.min(lim,(vs.offset||0)*stage.width));const x=(stage.width-w)/2+off,y=(stage.height-h)/2;if(canvasFormat==='YT'){ctx.fillStyle='#050805';ctx.fillRect(0,0,stage.width,stage.height);}ctx.drawImage(el,x,y,w,h);
    if(videoEditing===v&&mode==='image'){
  const kx=stage.clientWidth/stage.width,ky=stage.clientHeight/stage.height;
  const gw=Math.max(1,Math.min(1920,el.videoWidth)),gh=Math.max(1,Math.round(gw*el.videoHeight/el.videoWidth));
@@ -821,15 +894,8 @@ function paintYTImageFromFB(item,imageIndex,sortedCuts){
  const W=stage.width,H=stage.height,FBW=1080,FBH=1350;
  const img=item.img,iw=img.naturalWidth,ih=img.naturalHeight;
  const fbTwin=item.format==='YT'?images.find(other=>other!==item&&other.slot===item.slot&&other.format==='FB'&&other.img?.complete&&other.img?.naturalWidth):null;
- const focus=item.focus||{x:.5,y:.5};
- const base=Math.max(FBH/ih,FBW/iw);
- const fx=Math.max(0,Math.min(1,focus.x))*iw,fy=Math.max(0,Math.min(1,focus.y))*ih;
- const fitX=Math.min(0,Math.max(FBW-iw*base,FBW/2-fx*base));
- const fitY=Math.min(0,Math.max(FBH-ih*base,FBH/2-fy*base));
- const manual=getImageManual(item,'FB')||{scale:base,x:fitX,y:fitY};
- const fbScale=Math.max(base,manual.scale||base);
- const gx=Math.max(FBW-iw*fbScale,Math.min(0,manual.x??fitX));
- const gy=Math.max(FBH-ih*fbScale,Math.min(0,manual.y??fitY));
+ const ytManual=getImageCanvasState(item,'YT').portraitManual;
+ const {scale:fbScale,x:gx,y:gy}=geometry(item);
  const left=Math.max(0,gx),top=Math.max(0,gy);
  const right=Math.min(FBW,gx+iw*fbScale),bottom=Math.min(FBH,gy+ih*fbScale);
  if(right<=left||bottom<=top)return;
@@ -865,14 +931,14 @@ function paintYTImageFromFB(item,imageIndex,sortedCuts){
 
  const fbLayer=document.createElement('canvas');fbLayer.width=FBW;fbLayer.height=FBH;
  const fctx=fbLayer.getContext('2d');
- if(fbTwin){
+ if(fbTwin&&!ytManual&&editItem!==item){
   // Camera-captured pairs: use the exact FB canvas capture as the YT foreground.
   // This guarantees the same visible upper layer without re-cropping or zooming it.
   fctx.drawImage(fbTwin.img,0,0,FBW,FBH);
  }else if(mode==='edit'){
   const layerDuration=Math.max(0,end-start);
   const startScale=Math.max(.05,maxScale-(speed/100)*layerDuration);
-  const preset=imageIndex%PRESETS.length,fifth=preset===4;
+  const preset=imageAnimationPreset(imageIndex,item,'YT'),fifth=preset===4;
   const introDuration=Math.min(.3,layerDuration*.5);
   const introProgress=introDuration>0?Math.min(1,elapsed/introDuration):1;
   const introStart=Math.max(.01,startScale-.10);
@@ -917,9 +983,9 @@ function paint(){
  for(const cut of sortedCuts){if(currentTime>=cut)imageIndex++;else break;}
  const item=videoClips.some(v=>v.slot===videoBounds()[imageIndex])?null:(dropPreview || imageAtSlot(imageIndex));
  if(item&&item.img.complete&&item.img.naturalWidth){
-  if(canvasFormat==='YT'&&(item.img.naturalWidth!==1920||item.img.naturalHeight!==1080)){
+  if(isYTPortraitImage(item)){
    paintYTImageFromFB(item,imageIndex,sortedCuts);
-   if(editItem===item){const fbW=1080,fbH=1350,iw=item.img.naturalWidth,ih=item.img.naturalHeight,base=Math.max(fbH/ih,fbW/iw),m=getImageManual(item,'FB')||{scale:base,x:0,y:0};updateGhost(item,{scale:Math.max(base,m.scale||base),x:m.x??0,y:m.y??0});}
+   if(editItem===item)updateGhost(item,geometry(item));
    return;
   }
   const g=geometry(item);
@@ -936,7 +1002,7 @@ function paint(){
    const zoomDuration=layerDuration-slideDuration;
    const zoomProgress=progress;
    const startScale=Math.max(0.05,maxScale-(speed/100)*zoomDuration);
-   const preset=imageIndex%PRESETS.length;
+   const preset=imageAnimationPreset(imageIndex,item);
    const fifth=preset===4;
     const introDuration=Math.min(0.3,layerDuration*0.5);
     const introProgress=introDuration>0?Math.min(1,elapsed/introDuration):1;
@@ -1062,7 +1128,7 @@ function render(){
  points.slice(0,-1).forEach((start,i)=>{
   const im=imageAtSlot(i);if(!im)return;
   const end=points[i+1];
-  const clip=document.createElement('div');clip.className=mode==='edit'?'clip animated-clip':'clip';clip.style.left=(start*scale)+'px';clip.style.width=Math.max(24,(end-start)*scale-3)+'px';clip.textContent=PRESETS[points.indexOf(start)%PRESETS.length];bindLayer(clip,im,'image');$('imageTrack').append(clip);
+  const clip=document.createElement('div');clip.className=mode==='edit'?'clip animated-clip':'clip';clip.style.left=(start*scale)+'px';clip.style.width=Math.max(24,(end-start)*scale-3)+'px';clip.textContent=PRESETS[imageAnimationPreset(i,im)];bindLayer(clip,im,'image');$('imageTrack').append(clip);
  });
  videoClips.forEach(v=>{
   const clip=document.createElement('div');clip.className='clip video-clip';clip.style.left=v.slot*scale+'px';
