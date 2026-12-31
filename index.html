@@ -1506,15 +1506,8 @@ function paintTextLayer(){
  ctx.textAlign='left';ctx.textBaseline='middle';
  const graphemes=splitTextGraphemes(rawText),totalCount=graphemes.length;
  if(!totalCount){ctx.restore();return;}
- // Choose a boundary BETWEEN whole words nearest the text midpoint.
- // Every grapheme in a word inherits that word's color, so a word can never
- // contain both white and yellow characters.
- const midpoint=totalCount/2;
- let colorBoundaryWord=wordStarts.length?wordStarts[0].wordIndex:0;
- if(wordStarts.length){
-  colorBoundaryWord=wordStarts.reduce((best,item)=>
-   Math.abs(item.start-midpoint)<Math.abs(best.start-midpoint)?item:best,wordStarts[0]).wordIndex;
- }
+ // Record word boundaries while laying out text. Color is assigned only
+ // after all words are known, using one boundary between complete words.
  const lines=[];let globalIndex=0,globalWordIndex=0;const wordStarts=[];
  for(let pi=0;pi<paragraphs.length;pi++){
   const paragraph=paragraphs[pi];
@@ -1547,6 +1540,14 @@ function paintTextLayer(){
    if(lineEntries.length)lines.push({entries:lineEntries});
   }
   if(pi<paragraphs.length-1)globalIndex++;
+ }
+ // Pick the word boundary closest to the midpoint of all grapheme clusters.
+ // Every character of a word uses the same color; no word is split by color.
+ const midpoint=totalCount/2;
+ let colorBoundaryWord=wordStarts.length?wordStarts[0].wordIndex:0;
+ if(wordStarts.length){
+  colorBoundaryWord=wordStarts.reduce((best,item)=>
+   Math.abs(item.start-midpoint)<Math.abs(best.start-midpoint)?item:best,wordStarts[0]).wordIndex;
  }
  // Reduce a one-word final line when moving the previous line's last word fits.
  if(lines.length>1){
@@ -1594,7 +1595,7 @@ function paintTextLayer(){
    const alpha=smoothEaseInOut((elapsedMs-entry.index*charInterval)/TEXT_FADE_DURATION_MS);
    if(alpha>0&&!/^\s+$/.test(cluster)){
     ctx.save();ctx.globalAlpha=alpha;
-    ctx.fillStyle=(entry.wordIndex??colorBoundaryWord)<colorBoundaryWord?TEXT_WHITE:TEXT_YELLOW;
+    ctx.fillStyle=entry.wordIndex<colorBoundaryWord?TEXT_WHITE:TEXT_YELLOW;
     ctx.shadowColor='rgba(0,0,0,.35)';ctx.shadowBlur=fontSize*.06;
     ctx.fillText(cluster,cursorX,line.y);ctx.restore();
    }
