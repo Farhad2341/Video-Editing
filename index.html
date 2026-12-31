@@ -670,7 +670,7 @@ function rememberSourceVideo(draft,title){
 function rememberYouTubeVideo(draft,title){rememberSourceVideo(draft,title);}
 
 
-let selectedLayer=null;
+let selectedLayer=null,selectedTextLayer=null;
 let textBoxes=[],activeTextBox=null;
 function textBoxAtSlot(slot){return textBoxes.find(box=>Math.abs(box.slot-slot)<0.001)||null;}
 function openTextBox(box,caretIndex=null){
@@ -786,7 +786,7 @@ function imageLayerCount(){return new Set(images.filter(im=>im.slot!=null).map(i
 function updateImageCount(){const count=imageLayerCount();$('imageName').textContent=count?`${count}টি ইমেজ যোগ হয়েছে`:'ইমেজ দিন বা ক্লিক করুন';}
 function imageSlot(i){return images[i]?.slot;}
 function assignPendingImages(){const slots=videoBounds().slice(0,-1);for(const im of images){if(im.slot!=null)continue;const slot=slots.find(t=>!slotHasFootage(t));if(slot!==undefined)im.slot=slot;}}
-function selectLayer(item,kind){selectedLayer={item,kind};render();}
+function selectLayer(item,kind){selectedLayer={item,kind};selectedTextLayer=null;render();}
 function bindLayer(clip,item,kind){
  clip.classList.add('layer-clip');
  clip.__layerItem=item;
@@ -804,6 +804,7 @@ function clearLayerSelectionOutside(event){
  const insideLayer=path.some(node=>node && node.classList && node.classList.contains('layer-clip'));
  if(insideLayer)return;
  selectedLayer=null;
+ selectedTextLayer=null;
  document.querySelectorAll('.layer-clip.selected').forEach(el=>el.classList.remove('selected'));
 }
 document.addEventListener('pointerdown',e=>{
@@ -1790,7 +1791,7 @@ function render(){
  const points=[0,...cuts.filter(x=>x>0&&x<total).sort((a,b)=>a-b),total];
  textBoxes.forEach((box,i)=>{
   const end=points.find(t=>t>box.slot)??total;
-  const clip=document.createElement('div');clip.className='clip text-clip'+(activeTextBox===box?' selected':'');
+  const clip=document.createElement('div');clip.className='clip text-clip layer-clip'+(selectedTextLayer===box?' selected':'');clip.__textLayer=box;
   clip.style.left=(box.slot*scale)+'px';clip.style.width=Math.max(24,(end-box.slot)*scale-3)+'px';
   clip.textContent=box.text?.trim()?box.text.trim().replace(/\s+/g,' ').slice(0,42):'Text Box '+(i+1);
   clip.title=box.text||'Empty text box';
@@ -1803,6 +1804,8 @@ function render(){
    const selectionStart=Number.isInteger(input.selectionStart)?input.selectionStart:0;
    const selectionEnd=Number.isInteger(input.selectionEnd)?input.selectionEnd:selectionStart;
    activeTextBox=box;
+   selectedLayer=null;
+   selectedTextLayer=box;
    const nextText=box.text||'';
    if(input.value!==nextText){
     input.value=nextText;
@@ -2087,7 +2090,7 @@ async function applyProjectState(snapshot){
   else $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';
   for(const rec of snapshot.images||[]){if(!rec.file)continue;addImages([rec.file],false,rec);const item=images[images.length-1];if(item){item.manual=rec.manual;item.canvasStates=rec.canvasStates?JSON.parse(JSON.stringify(rec.canvasStates)):item.canvasStates;item.focus=rec.focus||item.focus;item.transparentCanvas=!!rec.transparentCanvas;item.blurRects=rec.blurRects||[];}}
   if((snapshot.images||[]).some(r=>!('slot' in r)))assignPendingImages();
-  selectedLayer=null;dropPreview=null;updateImageCount();renderVideoHistory();render();
+  selectedLayer=null;selectedTextLayer=null;dropPreview=null;updateImageCount();renderVideoHistory();render();
   const persisted=projectState();await overlayStore('project',persisted);lastHistorySnapshot=cloneProjectState(persisted);scheduleBackgroundAudioSync();
  }finally{restoringProject=false;historyBusy=false;}
 }
@@ -2124,7 +2127,7 @@ $('resetProject').onclick=async()=>{
  stopPlayback();endCrop();audio.onloadedmetadata=null;audio.removeAttribute('src');audio.load();
  if(audioURL)URL.revokeObjectURL(audioURL);audioURL='';audioFile=null;
  for(const item of images)URL.revokeObjectURL(item.url);
- for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();images=[];selectedLayer=null;textBoxes=[];activeTextBox=null;cuts=[];videoClips=[];videoDraft=null;hideVideo();dropPreview=null;duration=30;currentTime=0;youtubeHistory=[];renderVideoHistory();undoStack=[];redoStack=[];lastHistorySnapshot=null;bgAudioEnabled=false;window.__bgAudioSourceReady=false;syncBackgroundAudioQueue(false);
+ for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();images=[];selectedLayer=null;selectedTextLayer=null;textBoxes=[];activeTextBox=null;cuts=[];videoClips=[];videoDraft=null;hideVideo();dropPreview=null;duration=30;currentTime=0;youtubeHistory=[];renderVideoHistory();undoStack=[];redoStack=[];lastHistorySnapshot=null;bgAudioEnabled=false;window.__bgAudioSourceReady=false;syncBackgroundAudioQueue(false);
  $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';$('imageName').textContent='ইমেজ দিন বা ক্লিক করুন';$('cutText').value='';
  stopTimelineScroll();trackArea.scrollLeft=0;render();saveProject();
 };
@@ -2477,4 +2480,9 @@ canvas#stage{height:100%!important;width:auto!important;max-width:100%!important
 #blurToolButton{position:absolute!important;z-index:51!important;width:54px!important;height:30px!important;padding:5px 8px!important;display:grid!important;place-items:center!important;border:1px solid #657080!important;border-radius:5px!important;background:rgba(30,34,41,.96)!important;color:#e8edf4!important;font-size:11px!important;cursor:crosshair!important}
 #blurToolButton.active,#blurToolButton[aria-pressed="true"]{background:#8a5d35!important;border-color:#e4b17b!important;color:#fff!important}
 .preview:has(#blurToolButton[aria-pressed="true"]){cursor:crosshair!important}
+</style>
+
+<style>
+/* Text timeline layers use the same stable selection model as image/video layers. */
+#textTrack .text-clip.layer-clip{cursor:default!important}
 </style>
