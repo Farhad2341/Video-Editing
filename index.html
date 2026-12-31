@@ -756,9 +756,19 @@ function updateVideo(){
    const bleed=Math.ceil(blurPx*2.5);
    ctx.drawImage(el,bgX-bleed,bgY-bleed,bgW+bleed*2,bgH+bleed*2);
    ctx.restore();
-   // Gold Multiply between blurred video background and sharp foreground.
+   // Layer order: blurred lower video -> Gold color overlay -> texture -> sharp upper video.
+   // The color overlay affects the lower/background image only because the
+   // foreground image is drawn afterwards.
    ctx.save();ctx.globalCompositeOperation='multiply';ctx.globalAlpha=1;
    ctx.fillStyle='#FFD700';ctx.fillRect(0,0,stage.width,stage.height);ctx.restore();
+   // Texture sits ABOVE the color overlay but BELOW the sharp foreground image.
+   if(overlayImage&&overlayImage.naturalWidth){
+    const ow=overlayImage.naturalWidth,oh=overlayImage.naturalHeight;
+    const os=Math.max(stage.width/ow,stage.height/oh);
+    ctx.save();ctx.globalCompositeOperation='source-over';ctx.globalAlpha=overlayOpacity;
+    ctx.drawImage(overlayImage,(stage.width-ow*os)/2,(stage.height-oh*os)/2,ow*os,oh*os);
+    ctx.restore();
+   }
    // Build the foreground from the same 1080x1350 framing currently used by FB.
    const fbState=videoCropState(v),fbZoom=fbState.zoom||1;
    const fbScale=Math.max(1080/vw,1350/vh)*fbZoom;
@@ -779,19 +789,7 @@ function updateVideo(){
    ctx.arcTo(fgX+fgW,fgY+fgH,fgX,fgY+fgH,radius);
    ctx.arcTo(fgX,fgY+fgH,fgX,fgY,radius);
    ctx.arcTo(fgX,fgY,fgX+fgW,fgY,radius);ctx.closePath();ctx.clip();
-   ctx.drawImage(fbFrame,fgX,fgY,fgW,fgH);
-   // Apply the same gold color overlay to the centered short-video card,
-   // then place the uploaded texture above that color treatment.
-   ctx.save();ctx.globalCompositeOperation='multiply';ctx.globalAlpha=1;
-   ctx.fillStyle='#FFD700';ctx.fillRect(fgX,fgY,fgW,fgH);ctx.restore();
-   if(overlayImage&&overlayImage.naturalWidth){
-    const ow=overlayImage.naturalWidth,oh=overlayImage.naturalHeight;
-    const os=Math.max(fgW/ow,fgH/oh);
-    const tw=ow*os,th=oh*os;
-    ctx.save();ctx.globalCompositeOperation='source-over';ctx.globalAlpha=overlayOpacity;
-    ctx.drawImage(overlayImage,fgX+(fgW-tw)/2,fgY+(fgH-th)/2,tw,th);ctx.restore();
-   }
-   ctx.restore();
+   ctx.drawImage(fbFrame,fgX,fgY,fgW,fgH);ctx.restore();
    const stroke=Math.max(1,4*(fgH/1350));
    ctx.save();ctx.lineWidth=stroke;ctx.strokeStyle='#ffffff';ctx.beginPath();
    ctx.moveTo(fgX+radius,fgY);ctx.arcTo(fgX+fgW,fgY,fgX+fgW,fgY+fgH,radius);
