@@ -20,9 +20,8 @@ canvas#stage{height:100%;max-width:100%;aspect-ratio:4/5;background:#050805;bord
 button{background:#77df91;color:#102016;border:0;border-radius:7px;padding:9px 13px;font-weight:700;cursor:pointer}.secondary{background:#304638;color:#edf5ee}
 .track-area{position:relative;flex:1;min-height:0;overflow:auto;background:#0c130e;border:1px solid #385442;border-radius:8px}
 .ruler{height:25px;border-bottom:1px solid #344a39;color:#a9b9ac;font:11px monospace;position:relative}
-.tracks{position:relative;min-width:100%;height:257px}
+.tracks{position:relative;min-width:100%;height:175px}
 .track{height:82px;border-bottom:1px solid #263a2c;position:relative}
-#textMotionTrack .clip{background:#655b83!important;border-color:#a99ad0!important;color:#f5efff!important}#textMotionTrack .clip.selected{outline:1px solid #d8c9ff!important}
 .track-label{position:absolute;left:7px;top:5px;color:#809787;font-size:11px;z-index:2;pointer-events:none}
 .clip{position:absolute;top:23px;height:48px;border-radius:5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:6px;color:#102016;font-size:11px;font-weight:bold;background:#8cdaa0;border:1px solid #b4f3c1}
 .audio-clip{background:#527dca;color:white;border-color:#8eaff0}
@@ -316,14 +315,12 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
  <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
  <section class="timeline">
   <div class="timeline-head"><button id="playToggle">▶ Play</button><button id="backgroundAudioToggle" class="secondary" type="button">▶ Background Audio</button><span id="backgroundAudioStatus" class="hint">Audio queue ready</span><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">কাট পয়েন্ট ফাইল আপলোড</button><button id="deleteLayer" class="secondary" disabled title="Select a layer and press Backspace or Delete">Delete Layer</button><button id="resetProject" class="secondary" style="margin-left:auto;color:#ffb6b6">↻ Reset</button></div>
-  <button id="textMotionOpen" class="secondary" type="button">Text Motion Studio</button>
-   <div class="track-area" id="trackArea">
+  <div class="track-area" id="trackArea">
    <div class="ruler" id="ruler"></div>
    <div class="tracks" id="tracks">
     <div class="track" id="imageTrack"><span class="track-label">IMAGE</span></div>
     
     <div class="track" id="audioTrack"><span class="track-label">AUDIO</span></div>
-     <div class="track" id="textMotionTrack"><span class="track-label">TEXT MOTION</span></div>
    </div>
    <div class="playhead" id="playhead"><div class="playhead-grip" id="playheadGrip" title="টাইমলাইনে টেনে সময় পরিবর্তন করুন"></div><div class="playhead-time" id="playheadTime">0.00s</div></div>
   </div>
@@ -336,30 +333,6 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
   <p style="display:flex;align-items:center;gap:8px"><label>FPS <select id="cutFps"><option>30</option><option>24</option><option>25</option><option>60</option></select></label><input id="cutFile" type="file" accept=".csv,.txt,.srt,.edl"></p>
   <div style="display:flex;justify-content:flex-end;gap:8px"><button class="secondary" id="cancelCuts">বাতিল</button><button id="loadCuts">পয়েন্ট যোগ করুন</button></div>
  </dialog>
- 
-<dialog id="textMotionDialog" style="width:min(760px,96vw);max-height:90vh;overflow:auto;background:#202328;color:#d9dde3;border:1px solid #46505c;border-radius:8px;padding:16px">
- <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong>Farhad Text Motion — Integrated Studio</strong><button id="textMotionClose" class="secondary" type="button">Close ✕</button></div>
- <div style="display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:12px;margin-top:12px">
-  <div><label>Text for selected box</label><textarea id="tmText" style="width:100%;min-height:110px;background:#171a1f;color:white;border:1px solid #46505c;padding:9px" placeholder="বাংলা বা English text লিখুন"></textarea>
-   <label>Script (প্রতি লাইন / paragraph থেকে আলাদা Text Box)</label><textarea id="tmScript" style="width:100%;min-height:100px;background:#171a1f;color:white;border:1px solid #46505c;padding:9px" placeholder="Script এখানে পেস্ট করুন"></textarea>
-   <div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:8px"><button id="tmAdd" type="button">+ Add Text Box</button><button id="tmScriptAdd" class="secondary" type="button">Create Boxes from Script</button><button id="tmDelete" class="secondary" type="button">Delete Box</button><button id="tmUndo" class="secondary" type="button">↩ Undo</button><button id="tmImportCuts" class="secondary" type="button">Create Boxes at Cut Points</button></div>
-   <p id="tmStatus" class="hint">Timeline-এ Text Motion clip সিলেক্ট করে এডিট করুন।</p>
-  </div>
-  <div style="display:grid;gap:7px;align-content:start">
-   <label>Font <select id="tmFont" style="width:100%"><option value="Kalpurush">Kalpurush</option><option value="Noto Sans Bengali">Noto Sans Bengali</option><option value="Arial">Arial</option><option value="Georgia">Georgia</option><option value="sans-serif">Sans-serif</option></select></label>
-   <label>Reveal Speed <output id="tmSpeedOut">50 ms</output><input id="tmSpeed" type="range" min="10" max="250" step="5" value="50" style="width:100%"></label>
-   <label>Font Size <output id="tmSizeOut">72 px</output><input id="tmSize" type="range" min="28" max="150" step="2" value="72" style="width:100%"></label>
-   <label>Line Spacing <output id="tmLineOut">1.50</output><input id="tmLine" type="range" min="1" max="2" step="0.05" value="1.5" style="width:100%"></label>
-   <label>Text Background <output id="tmBgOut">76%</output><input id="tmBg" type="range" min="0" max="100" step="5" value="76" style="width:100%"></label>
-   <label>Horizontal <output id="tmXOut">0 px</output><input id="tmX" type="range" min="-400" max="400" step="5" value="0" style="width:100%"></label>
-   <label>Vertical <output id="tmYOut">77%</output><input id="tmY" type="range" min="10" max="90" step="1" value="77" style="width:100%"></label>
-   <label>Box duration (seconds)<input id="tmDuration" type="number" min="0.1" step="0.1" value="3" style="width:100%"></label>
-   <label>Text colour<input id="tmColor" type="color" value="#ffffff" style="width:100%;height:32px"></label>
-  </div>
- </div>
- <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button id="tmPlay" class="secondary" type="button">▶ Play Timeline</button><button id="tmExport" type="button">⬇ Video Export (MP4)</button></div>
-</dialog>
-
  <audio id="audio" controls></audio>
 </div>
 <script>
@@ -1422,7 +1395,7 @@ function applyBlurRegions(){
  if(blurPreviewRect){const r=blurPreviewRect,px=mediaRect.x+r.x*mediaRect.w,py=mediaRect.y+r.y*mediaRect.h,pw=r.w*mediaRect.w,ph=r.h*mediaRect.h;ctx.save();if(roundedImage){traceMediaRoundRect(mediaRect,radius);ctx.clip();}ctx.strokeStyle='#ffffff';ctx.lineWidth=Math.max(2,stage.width/700);ctx.setLineDash([10,7]);ctx.strokeRect(px,py,pw,ph);ctx.restore();}
 }
 function stageCtxSave(){ctx.save();}
-function paint(){paintBase();applyBlurRegions();paintTextMotion();}
+function paint(){paintBase();applyBlurRegions();}
 preview.addEventListener('pointerdown',e=>{
  if(!blurMode||e.button!==0)return;const r=stage.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
  const target=activeBlurTarget();if(!target)return;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
@@ -1483,7 +1456,6 @@ function render(){
  for(let t=0;t<=total;t+=5){const tick=document.createElement('span');tick.textContent=t+'s';tick.style.position='absolute';tick.style.left=(t*scale+6)+'px';tick.style.top='6px';$('ruler').append(tick)}
  $('imageTrack').querySelectorAll('.clip,.marker').forEach(x=>x.remove());
  $('audioTrack').querySelectorAll('.clip,.marker').forEach(x=>x.remove());
- $('textMotionTrack')?.querySelectorAll('.clip,.marker').forEach(x=>x.remove());
  
  const points=[0,...cuts.filter(x=>x>0&&x<total).sort((a,b)=>a-b),total];
  // Draw one timeline layer per occupied cut, selecting the current format's media.
@@ -1553,8 +1525,7 @@ function render(){
   clip.addEventListener('mouseenter',()=>showFrameCapture(v));clip.addEventListener('mouseleave',()=>scheduleHideFrameCapture(v));$('imageTrack').append(clip);
  });
  if(audioURL){const clip=document.createElement('div');clip.className='clip audio-clip';clip.style.left='0px';clip.style.width=(duration*scale)+'px';clip.textContent='Audio: '+$('audioName').textContent;$('audioTrack').append(clip)}
- renderTextMotionTrack();
- cuts.forEach(t=>{for(const track of [$('imageTrack'),$('audioTrack'),$('textMotionTrack')]){const m=document.createElement('div');m.className='marker';m.style.left=(t*scale)+'px';track.append(m)}});
+ cuts.forEach(t=>{for(const track of [$('imageTrack'),$('audioTrack')]){const m=document.createElement('div');m.className='marker';m.style.left=(t*scale)+'px';track.append(m)}});
  setPlayhead(currentTime);
  if($('targetSlot'))syncSource();
 }
@@ -1960,42 +1931,6 @@ async function pollImportedImages(){
 }
 setInterval(pollImportedImages,900);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollImportedImages();});
-
-
-// ---------------- Integrated Farhad Text Motion module ----------------
-const tm={cues:[],selected:null,undo:[],playing:false};
-const tmEl=id=>document.getElementById(id);
-const tmDefaults=()=>({font:'Kalpurush',speed:50,size:72,line:1.5,bg:76,x:0,y:77,color:'#ffffff'});
-function tmSnapshot(){tm.undo.push(JSON.stringify(tm.cues));if(tm.undo.length>50)tm.undo.shift();}
-function tmSelected(){return tm.cues.find(c=>c.id===tm.selected)||null;}
-function tmUpdateEditor(){const c=tmSelected();if(!c)return;tmEl('tmText').value=c.text;for(const [id,key] of [['tmFont','font'],['tmSpeed','speed'],['tmSize','size'],['tmLine','line'],['tmBg','bg'],['tmX','x'],['tmY','y'],['tmColor','color']])tmEl(id).value=c[key];tmEl('tmDuration').value=Math.max(.1,c.end-c.start).toFixed(1);tmOutputs();}
-function tmOutputs(){for(const [id,out,suffix] of [['tmSpeed','tmSpeedOut',' ms'],['tmSize','tmSizeOut',' px'],['tmLine','tmLineOut',''],['tmBg','tmBgOut','%'],['tmX','tmXOut',' px'],['tmY','tmYOut','%']])tmEl(out).textContent=tmEl(id).value+suffix;}
-function tmNewCue(text,start=currentTime,end=null){const next=cuts.filter(t=>t>start).sort((a,b)=>a-b)[0];const d=Math.max(.1,Number(tmEl('tmDuration')?.value)||3);const cue={id:'tm_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),text,start:Math.max(0,start),end:end??Math.min(duration||30,next??Infinity,start+d),...tmDefaults()};if(!(cue.end>cue.start))cue.end=cue.start+d;tm.cues.push(cue);tm.selected=cue.id;return cue;}
-function renderTextMotionTrack(){const lane=tmEl('textMotionTrack');if(!lane)return;lane.querySelectorAll('.clip,.marker').forEach(n=>n.remove());for(const c of tm.cues){const el=document.createElement('div');el.className='clip'+(c.id===tm.selected?' selected':'');el.style.left=(c.start*timelineScale)+'px';el.style.width=Math.max(24,(c.end-c.start)*timelineScale-3)+'px';el.textContent=(c.text||'Text').replace(/\s+/g,' ').slice(0,34);el.title=`${c.start.toFixed(2)}s – ${c.end.toFixed(2)}s`;el.addEventListener('click',e=>{e.stopPropagation();tm.selected=c.id;setPlayhead(c.start);tmUpdateEditor();renderTextMotionTrack();tmEl('textMotionDialog').showModal();});lane.append(el);}}
-function tmDrawRounded(c,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();ctx.fill();}
-function tmSplit(text){if(window.Intl?.Segmenter){const seg=new Intl.Segmenter('bn',{granularity:'grapheme'});return [...seg.segment(text)].map(x=>x.segment);}return Array.from(text);}
-function paintTextMotion(){if(!tm.cues.length)return;const c=tm.cues.filter(q=>currentTime>=q.start&&currentTime<=q.end).slice(-1)[0];if(!c||!c.text.trim())return;const W=stage.width,H=stage.height,scale=stage.width/1080,size=c.size*scale;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.direction='ltr';ctx.font=`${size}px "${c.font}", sans-serif`;const maxW=W-110*scale,lineStep=size*c.line;const lines=[];for(const para of c.text.split('\n')){let line='';for(const word of para.split(/\s+/)){const test=line?line+' '+word:word;if(ctx.measureText(test).width>maxW&&line){lines.push(line);line=word;}else line=test;}lines.push(line);}const startY=H*c.y/100,all=lines.flatMap(x=>tmSplit(x));const progress=Math.max(0,(currentTime-c.start)*1000/c.speed);let gi=0;for(let li=0;li<lines.length;li++){const line=lines[li],chars=tmSplit(line),width=ctx.measureText(line).width,cx=W/2+c.x*scale,y=startY+li*lineStep;const padX=size*.38,padY=size*.1,bh=size*1.2;if(c.bg>0){let shown=0;for(let i=0;i<chars.length;i++)if(progress>gi+i)shown++;if(shown){ctx.save();ctx.globalAlpha=Math.min(1,shown/Math.max(1,chars.length))*c.bg/100;ctx.fillStyle='#000000';tmDrawRounded(c,cx-width/2-padX,y-bh/2-padY,width+padX*2,bh+padY*2,size*.16);ctx.restore();}}let x=cx-width/2;for(const ch of chars){const reveal=Math.max(0,Math.min(1,(progress-gi)/1.5));if(reveal>0){ctx.save();ctx.globalAlpha=reveal;ctx.fillStyle=c.color;ctx.fillText(ch,x+ctx.measureText(ch).width/2,y);ctx.restore();}x+=ctx.measureText(ch).width;gi++;}}ctx.restore();}
-function tmAdd(){tmSnapshot();const c=tmNewCue(tmEl('tmText').value||'নতুন লেখা');tmUpdateEditor();renderTextMotionTrack();paint();saveProject();}
-tmEl('textMotionOpen').addEventListener('click',()=>{if(!tmSelected()){const c=tmNewCue('');tmUpdateEditor();renderTextMotionTrack();}tmEl('textMotionDialog').showModal();});
-tmEl('textMotionClose').onclick=()=>tmEl('textMotionDialog').close();
-tmEl('tmAdd').onclick=tmAdd;
-tmEl('tmScriptAdd').onclick=()=>{const lines=tmEl('tmScript').value.split(/\n+/).map(x=>x.trim()).filter(Boolean);if(!lines.length)return;tmSnapshot();let t=currentTime;const d=Math.max(.5,Number(tmEl('tmDuration').value)||3);for(const line of lines){const c=tmNewCue(line,t,t+d);t+=d;}tmUpdateEditor();renderTextMotionTrack();paint();saveProject();tmEl('tmStatus').textContent=`${lines.length}টি Text Box তৈরি হয়েছে।`;};
-tmEl('tmDelete').onclick=()=>{if(!tmSelected())return;tmSnapshot();tm.cues=tm.cues.filter(c=>c.id!==tm.selected);tm.selected=tm.cues.at(-1)?.id||null;if(tmSelected())tmUpdateEditor();renderTextMotionTrack();paint();saveProject();};
-tmEl('tmUndo').onclick=()=>{const s=tm.undo.pop();if(!s)return;tm.cues=JSON.parse(s);tm.selected=tm.cues.at(-1)?.id||null;if(tmSelected())tmUpdateEditor();renderTextMotionTrack();paint();saveProject();};
-tmEl('tmImportCuts').onclick=()=>{if(!cuts.length){tmEl('tmStatus').textContent='আগে Cut Point যোগ করুন।';return;}tmSnapshot();const pts=[0,...cuts.filter(x=>x>=0).sort((a,b)=>a-b),duration];for(let i=0;i<pts.length-1;i++){const text=tmEl('tmText').value.trim()||`Text ${i+1}`;tmNewCue(text,pts[i],pts[i+1]);}tmUpdateEditor();renderTextMotionTrack();paint();saveProject();};
-for(const id of ['tmFont','tmSpeed','tmSize','tmLine','tmBg','tmX','tmY','tmColor'])tmEl(id).addEventListener('input',()=>{const c=tmSelected();if(!c)return;tmSnapshot();const map={tmFont:'font',tmSpeed:'speed',tmSize:'size',tmLine:'line',tmBg:'bg',tmX:'x',tmY:'y',tmColor:'color'};c[map[id]]=id==='tmFont'||id==='tmColor'?tmEl(id).value:Number(tmEl(id).value);tmOutputs();paint();});
-tmEl('tmText').addEventListener('input',()=>{const c=tmSelected();if(!c)return;c.text=tmEl('tmText').value;renderTextMotionTrack();paint();});
-tmEl('tmDuration').addEventListener('change',()=>{const c=tmSelected();if(!c)return;tmSnapshot();c.end=c.start+Math.max(.1,Number(tmEl('tmDuration').value)||3);renderTextMotionTrack();paint();saveProject();});
-tmEl('tmPlay').onclick=()=>{tmEl('textMotionDialog').close();togglePlayback();};
-// Text clips share the original timeline clock and render directly into the existing FB/YT canvas.
-const tmOriginalSetPlayhead=setPlayhead;setPlayhead=function(t,syncAudio=true){tmOriginalSetPlayhead(t,syncAudio);};
-// Persist text cues alongside the existing project without changing its media model.
-const tmSaveKey='yt_text_motion_cues_v1';
-try{const saved=localStorage.getItem(tmSaveKey);if(saved){tm.cues=JSON.parse(saved);tm.selected=tm.cues.at(-1)?.id||null;}}catch(e){}
-const tmOriginalSaveProject=saveProject;saveProject=function(){try{localStorage.setItem(tmSaveKey,JSON.stringify(tm.cues));}catch(e){}return tmOriginalSaveProject();};
-const tmOriginalRender=render;render=function(){tmOriginalRender();renderTextMotionTrack();};
-// Export the complete shared canvas timeline, including existing footage/images and text motion.
-tmEl('tmExport').onclick=async()=>{if(typeof VideoEncoder==='undefined'||typeof Mp4Muxer==='undefined'){tmEl('tmStatus').textContent='Chrome/Edge WebCodecs support প্রয়োজন।';return;}const durationOut=Math.max(duration,...tm.cues.map(c=>c.end),1),fps=30,total=Math.ceil(durationOut*fps);const btn=tmEl('tmExport');btn.disabled=true;try{const exportAudioBuffer=audioFile?await (new AudioContext()).decodeAudioData(await audioFile.arrayBuffer()):null;const muxerOptions={target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:stage.width,height:stage.height},fastStart:'in-memory'};if(exportAudioBuffer&&typeof AudioEncoder!=='undefined'&&typeof AudioData!=='undefined')muxerOptions.audio={codec:'aac',numberOfChannels:Math.min(2,exportAudioBuffer.numberOfChannels),sampleRate:exportAudioBuffer.sampleRate};const muxer=new Mp4Muxer.Muxer(muxerOptions);const enc=new VideoEncoder({output:(chunk,meta)=>muxer.addVideoChunk(chunk,meta),error:e=>{throw e;}});enc.configure({codec:'avc1.4d002a',width:stage.width,height:stage.height,bitrate:10000000,framerate:fps});let audioEnc=null;if(exportAudioBuffer&&typeof AudioEncoder!=='undefined'&&typeof AudioData!=='undefined'){audioEnc=new AudioEncoder({output:(chunk,meta)=>muxer.addAudioChunk(chunk,meta),error:e=>console.error(e)});audioEnc.configure({codec:'mp4a.40.2',numberOfChannels:Math.min(2,exportAudioBuffer.numberOfChannels),sampleRate:exportAudioBuffer.sampleRate,bitrate:192000});const channels=Math.min(2,exportAudioBuffer.numberOfChannels),rate=exportAudioBuffer.sampleRate;for(let off=0;off<Math.min(exportAudioBuffer.length,Math.ceil(durationOut*rate));off+=1024){const n=Math.min(1024,exportAudioBuffer.length-off),data=new Float32Array(n*channels);for(let ch=0;ch<channels;ch++)data.set(exportAudioBuffer.getChannelData(ch).subarray(off,off+n),ch*n);const ad=new AudioData({format:'f32-planar',sampleRate:rate,numberOfFrames:n,numberOfChannels:channels,timestamp:Math.round(off/rate*1e6),data});audioEnc.encode(ad);ad.close();}await audioEnc.flush();audioEnc.close();}stopPlayback();for(let i=0;i<total;i++){const t=i/fps;currentTime=t;if(audioURL){const v=videoClips.find(v=>t>=v.slot&&t<videoTimelineEnd(v));if(v&&v.provider==='local'){const el=getLocal(v),sourceT=Math.max(0,Math.min(videoSourceDuration(v)-.001,(t-v.slot)*videoPlaybackRate(v)));if(el.readyState>=2&&Math.abs(el.currentTime-sourceT)>.02){el.currentTime=sourceT;await new Promise(r=>el.addEventListener('seeked',r,{once:true}));}}}paint();const frame=new VideoFrame(stage,{timestamp:Math.round(t*1e6),duration:Math.round(1e6/fps)});enc.encode(frame,{keyFrame:i%(fps*2)===0});frame.close();if(enc.encodeQueueSize>8)await new Promise(r=>setTimeout(r,1));if(i%30===0)tmEl('tmStatus').textContent=`MP4 Export: ${Math.round(i/total*100)}%`;await new Promise(r=>setTimeout(r,0));}await enc.flush();enc.close();muxer.finalize();const blob=new Blob([muxer.target.buffer],{type:'video/mp4'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`video-edit-${Date.now()}.mp4`;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);tmEl('tmStatus').textContent='MP4 Export সম্পন্ন হয়েছে।';}catch(e){tmEl('tmStatus').textContent='Export error: '+e.message;}finally{btn.disabled=false;setPlayhead(0);}};
 
 paint();render();renderVideoHistory();restoreProject().then(()=>{if(audioFile)syncBackgroundAudioQueue(true);});
 })();
