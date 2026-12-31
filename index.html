@@ -1929,7 +1929,8 @@ timelineRuler.addEventListener('pointermove',e=>{if(draggingRuler)setPlayhead(ti
 function finishRulerDrag(){draggingRuler=false;}
 timelineRuler.addEventListener('pointerup',finishRulerDrag);
 timelineRuler.addEventListener('pointercancel',finishRulerDrag);
-trackArea.addEventListener('pointerdown',e=>{if(e.target===playheadGrip||timelineRuler.contains(e.target))return;setPlayhead(timeFromPointer(e))});
+// Deliberately do not seek when clicking TEXT, IMAGE, AUDIO tracks or empty timeline space.
+// The playhead moves by click/drag only inside the top time ruler, or by dragging its red grip.
 audio.addEventListener('timeupdate',()=>{if(!isPlaying&&!draggingPlayhead&&!editItem)setPlayhead(audio.currentTime,false)});
 audio.addEventListener('ended',()=>stopPlayback());
 audio.addEventListener('pause',()=>{if(isPlaying&&audioURL)stopPlayback()});
