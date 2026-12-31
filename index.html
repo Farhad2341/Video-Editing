@@ -692,14 +692,21 @@ $('textInputTab').addEventListener('click',()=>setTextEditorMode('text'));
 $('scriptTab').addEventListener('click',()=>setTextEditorMode('script'));
 $('textInputArea').addEventListener('input',()=>{if(!activeTextBox)return;activeTextBox.text=$('textInputArea').value;paint();saveProject();});
 
-// Position a compact Confirm control at the end of the current script selection.
+// Show Confirm only after the user releases the mouse, positioned at the selection end.
 const scriptArea=$('scriptInputArea'),scriptWrap=$('scriptSelectionWrap'),scriptConfirm=$('scriptConfirm');
+const textArea=$('textInputArea');
 const scriptMirror=document.createElement('div');
 Object.assign(scriptMirror.style,{position:'fixed',left:'-100000px',top:'0',visibility:'hidden',pointerEvents:'none',whiteSpace:'pre-wrap',overflowWrap:'break-word',wordBreak:'break-word'});
 document.body.append(scriptMirror);
-function hideScriptConfirm(){scriptConfirm.style.display='none';}
+let scriptPointerSelecting=false;
+function hideScriptConfirm(){scriptConfirm.style.display='none';scriptConfirm.style.visibility='hidden';}
+function clearTextareaSelection(area){
+ if(!area)return;
+ const a=area.selectionStart,b=area.selectionEnd;
+ if(a!==b)area.setSelectionRange(b,b);
+}
 function updateScriptSelection(){
- if($('scriptPane').hidden){hideScriptConfirm();return;}
+ if($('scriptPane').hidden||scriptPointerSelecting){hideScriptConfirm();return;}
  const start=scriptArea.selectionStart,end=scriptArea.selectionEnd;
  if(start===end||!scriptArea.value.slice(start,end).trim()){hideScriptConfirm();return;}
  const cs=getComputedStyle(scriptArea),rect=scriptArea.getBoundingClientRect(),wrapRect=scriptWrap.getBoundingClientRect();
@@ -708,14 +715,24 @@ function updateScriptSelection(){
  scriptMirror.replaceChildren(document.createTextNode(scriptArea.value.slice(0,end)));
  const marker=document.createElement('span');marker.textContent='\u200b';scriptMirror.append(marker);
  const mr=marker.getBoundingClientRect();
+ // Anchor the small action beside the exact end of the selected text.
  const left=Math.max(0,Math.min(wrapRect.width-scriptConfirm.offsetWidth,mr.left-rect.left-scriptArea.scrollLeft));
  const top=Math.max(0,Math.min(wrapRect.height-scriptConfirm.offsetHeight,mr.bottom-rect.top-scriptArea.scrollTop));
  scriptConfirm.style.left=left+'px';scriptConfirm.style.top=top+'px';scriptConfirm.style.visibility='visible';
 }
-for(const eventName of ['mouseup','keyup','select','input','scroll'])scriptArea.addEventListener(eventName,()=>requestAnimationFrame(updateScriptSelection));
-document.addEventListener('selectionchange',()=>{if(document.activeElement===scriptArea)requestAnimationFrame(updateScriptSelection);});
+scriptArea.addEventListener('pointerdown',()=>{scriptPointerSelecting=true;hideScriptConfirm();});
+scriptArea.addEventListener('pointerup',()=>{scriptPointerSelecting=false;requestAnimationFrame(updateScriptSelection);});
+scriptArea.addEventListener('pointercancel',()=>{scriptPointerSelecting=false;hideScriptConfirm();});
+for(const eventName of ['keyup','select','input','scroll'])scriptArea.addEventListener(eventName,()=>requestAnimationFrame(updateScriptSelection));
 window.addEventListener('resize',updateScriptSelection);
-scriptConfirm.addEventListener('mousedown',e=>e.preventDefault());
+// Any new click clears an existing text selection in either editor. Keep Confirm clickable.
+document.addEventListener('pointerdown',e=>{
+ if(e.target===scriptConfirm||scriptConfirm.contains(e.target))return;
+ clearTextareaSelection(scriptArea);
+ clearTextareaSelection(textArea);
+ hideScriptConfirm();
+},true);
+scriptConfirm.addEventListener('pointerdown',e=>e.preventDefault());
 scriptConfirm.addEventListener('click',()=>{
  const start=scriptArea.selectionStart,end=scriptArea.selectionEnd;
  const selected=scriptArea.value.slice(start,end);
@@ -723,9 +740,12 @@ scriptConfirm.addEventListener('click',()=>{
  const nextBox=[...textBoxes].sort((a,b)=>a.slot-b.slot).find(box=>!String(box.text||'').trim());
  if(!nextBox){$('scriptStatus').textContent='কোনো খালি Text Box নেই। Timeline-এ Add box দিয়ে খালি Text Box তৈরি করুন।';hideScriptConfirm();return;}
  nextBox.text=selected;
+ // Remove the transferred text from the script, leaving all unselected content intact.
+ scriptArea.value=scriptArea.value.slice(0,start)+scriptArea.value.slice(end);
+ scriptArea.setSelectionRange(start,start);
  activeTextBox=nextBox;
- $('textInputArea').value=selected;
- $('scriptStatus').textContent='নির্বাচিত লেখা পরবর্তী খালি Text Box-এ যোগ হয়েছে।';
+ textArea.value=selected;
+ $('scriptStatus').textContent='নির্বাচিত লেখা Text Box-এ যোগ হয়েছে এবং Script থেকে সরানো হয়েছে।';
  hideScriptConfirm();
  render();setPlayhead(nextBox.slot);paint();saveProject();
 });
