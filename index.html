@@ -794,14 +794,23 @@ function bindLayer(clip,item,kind){
  clip.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();selectLayer(item,kind);});
  clip.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();});
 }
-// Clicking anywhere outside the currently selected media layer clears its selection.
-// Do not re-render here: a pointerdown on another layer must still reach that layer's handler.
-document.addEventListener('pointerdown',e=>{
- if(!selectedLayer||e.button!==0)return;
- const clickedLayer=e.target?.closest?.('.layer-clip');
- if(clickedLayer?.__layerItem===selectedLayer.item)return;
+// Clear a selected media layer whenever the user presses outside ALL media layers.
+// Capture-phase handling runs before layer handlers; clicking another layer then
+// allows that layer's own pointerdown handler to select it normally.
+function clearLayerSelectionOutside(target){
+ if(!selectedLayer)return;
+ const insideLayer=target && target.closest ? target.closest('.layer-clip') : null;
+ if(insideLayer)return;
  selectedLayer=null;
- document.querySelectorAll('.layer-clip.selected').forEach(el=>el.classList.remove('selected'));
+ document.querySelectorAll('.layer-clip.selected, .clip.selected').forEach(el=>el.classList.remove('selected'));
+}
+document.addEventListener('pointerdown',e=>{
+ if(e.button!==0)return;
+ clearLayerSelectionOutside(e.target);
+},true);
+// Fallback for browsers/input paths that dispatch click without a usable pointerdown.
+document.addEventListener('click',e=>{
+ clearLayerSelectionOutside(e.target);
 },true);
 function deleteSelectedLayer(){if(!selectedLayer||restoringProject||importing)return;const {item,kind}=selectedLayer;stopPlayback();endCrop();if(videoEditing)finishVideoEdit();dropPreview=null;if(kind==='image'){
  // Delete every variant of the selected cut slot, not merely the visible format.
@@ -2363,6 +2372,12 @@ body:not(.source-selecting) #videoLink{display:block!important;width:100%!import
   cursor: default !important;
 }
 </style>
+
+<style>
+/* Keep a neutral cursor over all timeline media layers and their handles. */
+.layer-clip,.layer-clip *, .video-resize-handle{cursor:default!important}
+</style>
+
 </body>
 
 <style>
