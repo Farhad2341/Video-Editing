@@ -324,6 +324,11 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 }
 </style>
 
+
+<style>
+@font-face{font-family:'Kalpurush';src:local('Kalpurush'),local('Kalpurush Regular');font-style:normal;font-weight:100 900;font-display:swap}
+</style>
+
 </head>
 <body>
 <div class="app">
@@ -1467,7 +1472,7 @@ function paintTextLayer(){
  const box=textBoxAtSlot(slot);if(!box||!box.text?.trim())return;
  const lines=box.text.replace(/\r/g,'').split('\n');
  const maxWidth=stage.width*.86,fontSize=Math.max(24,Math.round(stage.width*.052)),lineHeight=fontSize*1.28;
- ctx.save();ctx.font=`600 ${fontSize}px Arial, sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.save();ctx.font=`600 ${fontSize}px Kalpurush, 'Noto Sans Bengali', sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
  const wrapped=[];
  for(const raw of lines){
   if(!raw){wrapped.push('');continue;}
@@ -1477,9 +1482,17 @@ function paintTextLayer(){
  }
  const visible=wrapped.slice(-Math.max(1,Math.floor(stage.height*.30/lineHeight)));
  const blockHeight=visible.length*lineHeight,pad=fontSize*.42;
- const y=stage.height-pad-fontSize*.55;
+ // Keep the caption lower on the canvas, but lift it noticeably from the bottom edge.
+ const finalBottom=stage.height*.88;
+ const finalCenterY=finalBottom-blockHeight/2;
+ // Float upward into place during the first 0.9 seconds of this cut segment.
+ const elapsed=Math.max(0,currentTime-slot),floatDuration=.9;
+ const progress=Math.max(0,Math.min(1,elapsed/floatDuration));
+ const eased=1-Math.pow(1-progress,3);
+ const y=finalCenterY+(1-eased)*stage.height*.105;
  const maxLine=Math.max(0,...visible.map(line=>ctx.measureText(line).width));
  const boxW=Math.min(stage.width*.94,maxLine+pad*2),boxH=blockHeight+pad*1.4;
+ ctx.globalAlpha=.25+.75*eased;
  ctx.fillStyle='rgba(0,0,0,.42)';ctx.beginPath();const x=(stage.width-boxW)/2,top=y-blockHeight/2-pad*.55,r=fontSize*.22;
  ctx.roundRect(x,top,boxW,boxH,r);ctx.fill();
  ctx.fillStyle='#fff';ctx.shadowColor='rgba(0,0,0,.75)';ctx.shadowBlur=fontSize*.18;ctx.shadowOffsetY=fontSize*.06;
