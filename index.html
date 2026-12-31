@@ -1148,7 +1148,8 @@ async function pollImportedImages(){
     const blob=await r.blob();
     const type=blob.type.startsWith('image/')?blob.type:'image/jpeg';
     const file=new File([blob],item.name||'imported-image.jpg',{type});
-    addImages([file],true);
+    const assigned=Number.isFinite(Number(item.slot))?{slot:Number(item.slot)}:null;
+    addImages([file],true,assigned);
    }catch(err){console.warn('Imported image could not be added:',err);}
   }
  }catch(err){/* Local import service may not be running. */}
