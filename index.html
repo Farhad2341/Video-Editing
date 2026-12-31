@@ -553,6 +553,7 @@ hit.onpointerup=hit.onpointercancel=hit.onlostpointercapture=()=>{videoDrag=null
 hit.addEventListener('wheel',e=>{if(mode!=='image'||!videoEditing)return;e.preventDefault();const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?mask.clientHeight:1);{const vs=getVideoCanvasState(videoEditing);vs.zoom=Math.max(.1,Math.min(20,(vs.zoom||1)*Math.exp(-Math.max(-1,Math.min(1,delta/100))*.015)));}paint();saveProject();},{passive:false});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&videoEditing)finishVideoEdit();});
 const localVideos=new Map();
+const ytFbFrameCanvases=new WeakMap();
 // Persistent camera action sits OUTSIDE the canvas, at the preview panel's bottom-right.
 let hoveredCaptureVideo=null;
 const frameCaptureButton=document.createElement('button');
@@ -655,14 +656,58 @@ function updateVideo(){
  if(Math.abs(el.currentTime-t)>(isPlaying?.35:.025)){if(!el.seeking)el.currentTime=t;return true;}
  if(el.seeking)return true;
  if(isPlaying){if(el.paused)el.play().catch(()=>{});}else el.pause();
- if(el.readyState>=2){const vs=getVideoCanvasState(v),z=vs.zoom||1,scale=Math.max(stage.width/el.videoWidth,stage.height/el.videoHeight)*z,w=el.videoWidth*scale,h=el.videoHeight*scale;const lim=Math.max(0,(w-stage.width)/2);const off=Math.max(-lim,Math.min(lim,(vs.offset||0)*stage.width));const x=(stage.width-w)/2+off,y=(stage.height-h)/2;ctx.drawImage(el,x,y,w,h);
- if(videoEditing===v&&mode==='image'){
+ if(el.readyState>=2){
+  const vw=Math.max(1,el.videoWidth),vh=Math.max(1,el.videoHeight);
+  if(canvasFormat==='YT'&&(vw!==1920||vh!==1080)){
+   // YT portrait/mixed-source treatment: blurred full-bleed video background,
+   // plus the exact FB canvas crop as a centered rounded foreground card.
+   const bgScale=Math.max(stage.width/vw,stage.height/vh);
+   const bgW=vw*bgScale,bgH=vh*bgScale;
+   const bgX=(stage.width-bgW)/2,bgY=(stage.height-bgH)/2;
+   const blurPx=25*stage.width/1080; // 50% blur strength, scaled to the 1920px canvas.
+   ctx.save();
+   ctx.filter=`blur(${blurPx}px)`;
+   const bleed=Math.ceil(blurPx*2.5);
+   ctx.drawImage(el,bgX-bleed,bgY-bleed,bgW+bleed*2,bgH+bleed*2);
+   ctx.restore();
+   // Build the foreground from the same 1080x1350 framing currently used by FB.
+   const fbState=getVideoCanvasState(v,'FB'),fbZoom=fbState.zoom||1;
+   const fbScale=Math.max(1080/vw,1350/vh)*fbZoom;
+   const fbW=vw*fbScale,fbH=vh*fbScale;
+   const fbLimit=Math.max(0,(fbW-1080)/2);
+   const fbOffset=Math.max(-fbLimit,Math.min(fbLimit,(fbState.offset||0)*1080));
+   const fbX=(1080-fbW)/2+fbOffset,fbY=(1350-fbH)/2;
+   let fbFrame=ytFbFrameCanvases.get(v);
+   if(!fbFrame){fbFrame=document.createElement('canvas');fbFrame.width=1080;fbFrame.height=1350;ytFbFrameCanvases.set(v,fbFrame);}
+   const fbCtx=fbFrame.getContext('2d');
+   fbCtx.drawImage(el,fbX,fbY,fbW,fbH);
+   // Fit the FB portrait composition to the YT canvas height (864x1080).
+   const fgW=stage.height*(1080/1350),fgH=stage.height;
+   const fgX=(stage.width-fgW)/2,fgY=(stage.height-fgH)/2;
+   const radius=Math.min(fgW,fgH)*.05;
+   ctx.save();ctx.beginPath();
+   ctx.moveTo(fgX+radius,fgY);ctx.arcTo(fgX+fgW,fgY,fgX+fgW,fgY+fgH,radius);
+   ctx.arcTo(fgX+fgW,fgY+fgH,fgX,fgY+fgH,radius);
+   ctx.arcTo(fgX,fgY+fgH,fgX,fgY,radius);
+   ctx.arcTo(fgX,fgY,fgX+fgW,fgY,radius);ctx.closePath();ctx.clip();
+   ctx.drawImage(fbFrame,fgX,fgY,fgW,fgH);ctx.restore();
+   const stroke=Math.max(1,4*(fgH/1350));
+   ctx.save();ctx.lineWidth=stroke;ctx.strokeStyle='#ffffff';ctx.beginPath();
+   ctx.moveTo(fgX+radius,fgY);ctx.arcTo(fgX+fgW,fgY,fgX+fgW,fgY+fgH,radius);
+   ctx.arcTo(fgX+fgW,fgY+fgH,fgX,fgY+fgH,radius);ctx.arcTo(fgX,fgY+fgH,fgX,fgY,radius);
+   ctx.arcTo(fgX,fgY,fgX+fgW,fgY,radius);ctx.closePath();ctx.stroke();ctx.restore();
+   clearVideoGhost();
+  }else{
+   const vs=getVideoCanvasState(v),z=vs.zoom||1,scale=Math.max(stage.width/vw,stage.height/vh)*z,w=vw*scale,h=vh*scale;const lim=Math.max(0,(w-stage.width)/2);const off=Math.max(-lim,Math.min(lim,(vs.offset||0)*stage.width));const x=(stage.width-w)/2+off,y=(stage.height-h)/2;ctx.drawImage(el,x,y,w,h);
+   if(videoEditing===v&&mode==='image'){
  const kx=stage.clientWidth/stage.width,ky=stage.clientHeight/stage.height;
  const gw=Math.max(1,Math.min(1920,el.videoWidth)),gh=Math.max(1,Math.round(gw*el.videoHeight/el.videoWidth));
  if(videoGhost.width!==gw||videoGhost.height!==gh){videoGhost.width=gw;videoGhost.height=gh;}
  videoGhost.getContext('2d').drawImage(el,0,0,gw,gh);
  Object.assign(videoGhost.style,{display:'block',left:(r.left-p.left+stage.clientLeft-preview.clientLeft+x*kx)+'px',top:(r.top-p.top+stage.clientTop-preview.clientTop+y*ky)+'px',width:w*kx+'px',height:h*ky+'px'});stage.style.outline='2px solid #77df91';
- }else clearVideoGhost();}
+   }else clearVideoGhost();
+  }
+ }
  return true;
 }
 const API_BASE='http://127.0.0.1:8765';
@@ -752,6 +797,97 @@ $('videoLink').addEventListener('paste',()=>{clearTimeout(sourceDebounce);setTim
 $('confirmVideo').onclick=()=>{if(!sourceDuration||!clipSlot||importing)return;clipLocked=true;clipEndTime=clipStartTime+clipSlotLength;sourcePlayer?.pauseVideo();syncClip(false);$('videoStatus').textContent='Start locked. End marker বামে সরিয়ে ক্লিপ ছোট করুন, তারপর ইমপোর্ট চাপুন।';};
 $('closeVideo').onclick=()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceGeneration++;if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoStatus').textContent='';$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');};
 $('importVideo').onclick=async()=>{if(restoringProject||importing||!clipLocked||!clipSlot)return;const status=$('videoStatus');try{const draft=parseVideo($('videoLink').value);if(!videoDraft||videoDraft.id!==draft.id||!sourceDuration)throw Error('ভিডিও আবার লোড করুন');const start=clipStartTime,end=clipEndTime;if(!(end>start)||end-start>clipSlotLength+.0001)throw Error('Invalid clip range');const slot=clipSlot.t,index=videoBounds().indexOf(slot);if(index<0||imageAtSlot(index)||videoClips.some(v=>v.slot===slot))throw Error('নির্বাচিত Cut Slot আর খালি নেই');if(!confirm('নির্বাচিত ভিডিও অংশটি ডাউনলোড করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;importing=true;$('importVideo').disabled=true;stopPlayback();status.textContent='ভিডিও ডাউনলোড হচ্ছে...';const res=await fetch(API_BASE+'/clip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'https://www.youtube.com/watch?v='+draft.id,start,end})});const data=await res.json();if(!res.ok)throw Error(data.error||'Import failed');if(!data.url)throw Error('Server did not return a video URL');const footageURL=new URL(data.url,API_BASE).href;if(videoBounds().indexOf(slot)<0||imageAtSlot(index)||videoClips.some(v=>v.slot===slot))throw Error('Cut Slot changed during download');const sourceTitle=sourcePlayer?.getVideoData?.()?.title||`YouTube video ${draft.id}`;videoClips.push({provider:'local',url:footageURL,start,end,slot,zoom:1,offset:0,sourceUrl:`https://www.youtube.com/watch?v=${draft.id}`,sourceId:draft.id,sourceTitle});rememberYouTubeVideo(draft,sourceTitle);dropPreview=null;render();setPlayhead(slot);saveProject();scheduleBackgroundAudioSync();status.textContent='Footage added to Cut Slot';clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');}catch(e){status.textContent=e instanceof TypeError?'Python Server সংযোগ পাওয়া যায়নি। Start.bat চালু করুন।':e.message;}finally{importing=false;$('importVideo').disabled=!clipLocked;}};
+function paintYTImageFromFB(item,imageIndex,sortedCuts){
+ // YT portrait-source layout: keep the FB foreground composition unchanged,
+ // scale that complete 1080x1350 layer to 864x1080, and extend a blurred
+ // copy of the source image across the 1920x1080 background.
+ const W=stage.width,H=stage.height,FBW=1080,FBH=1350;
+ const img=item.img,iw=img.naturalWidth,ih=img.naturalHeight;
+ const fbTwin=item.format==='YT'?images.find(other=>other!==item&&other.slot===item.slot&&other.format==='FB'&&other.img?.complete&&other.img?.naturalWidth):null;
+ const focus=item.focus||{x:.5,y:.5};
+ const base=Math.max(FBH/ih,FBW/iw);
+ const fx=Math.max(0,Math.min(1,focus.x))*iw,fy=Math.max(0,Math.min(1,focus.y))*ih;
+ const fitX=Math.min(0,Math.max(FBW-iw*base,FBW/2-fx*base));
+ const fitY=Math.min(0,Math.max(FBH-ih*base,FBH/2-fy*base));
+ const manual=getImageManual(item,'FB')||{scale:base,x:fitX,y:fitY};
+ const fbScale=Math.max(base,manual.scale||base);
+ const gx=Math.max(FBW-iw*fbScale,Math.min(0,manual.x??fitX));
+ const gy=Math.max(FBH-ih*fbScale,Math.min(0,manual.y??fitY));
+ const left=Math.max(0,gx),top=Math.max(0,gy);
+ const right=Math.min(FBW,gx+iw*fbScale),bottom=Math.min(FBH,gy+ih*fbScale);
+ if(right<=left||bottom<=top)return;
+ const fw=Math.max(1,Math.round(right-left)),fh=Math.max(1,Math.round(bottom-top));
+ const frame=document.createElement('canvas');frame.width=fw;frame.height=fh;
+ frame.getContext('2d').drawImage(img,(left-gx)/fbScale,(top-gy)/fbScale,(right-left)/fbScale,(bottom-top)/fbScale,0,0,fw,fh);
+
+ const start=imageIndex===0?0:sortedCuts[imageIndex-1];
+ const end=sortedCuts[imageIndex]??duration;
+ const elapsed=dropPreview?0:Math.max(0,Math.min(end-start,currentTime-start));
+ const progress=end>start?Math.max(0,Math.min(1,elapsed/(end-start))):1;
+
+ // Background is a fixed-size cover crop: it never zooms out. It travels
+ // vertically from top alignment into the centered cover position.
+ const bgScale=Math.max(W/iw,H/ih),bgW=iw*bgScale,bgH=ih*bgScale;
+ const overflowY=Math.max(0,bgH-H);
+ const bgY=-overflowY*(1-progress);
+ const blurPx=25*W/1920; // approximately 50% blur at 1920px output width
+ ctx.save();ctx.filter=`blur(${blurPx}px)`;
+ const bleed=Math.ceil(blurPx*3);
+ ctx.drawImage(img,-bleed,bgY-bleed,bgW+bleed*2,bgH+bleed*2);
+ ctx.restore();
+ // Preserve the independent YT overlay opacity; the overlay remains below foreground.
+ if(overlayImage&&overlayImage.naturalWidth){
+  const ow=overlayImage.naturalWidth,oh=overlayImage.naturalHeight;
+  const os=Math.max(W/ow,H/oh);
+  ctx.save();ctx.globalAlpha=overlayOpacity;
+  ctx.drawImage(overlayImage,(W-ow*os)/2,(H-oh*os)/2,ow*os,oh*os);ctx.restore();
+ }
+
+ const fbLayer=document.createElement('canvas');fbLayer.width=FBW;fbLayer.height=FBH;
+ const fctx=fbLayer.getContext('2d');
+ if(fbTwin){
+  // Camera-captured pairs: use the exact FB canvas capture as the YT foreground.
+  // This guarantees the same visible upper layer without re-cropping or zooming it.
+  fctx.drawImage(fbTwin.img,0,0,FBW,FBH);
+ }else if(mode==='edit'){
+  const layerDuration=Math.max(0,end-start);
+  const startScale=Math.max(.05,maxScale-(speed/100)*layerDuration);
+  const preset=imageIndex%PRESETS.length,fifth=preset===4;
+  const introDuration=Math.min(.3,layerDuration*.5);
+  const introProgress=introDuration>0?Math.min(1,elapsed/introDuration):1;
+  const introStart=Math.max(.01,startScale-.10);
+  const introEnd=Math.min(maxScale,startScale+.10);
+  const tailProgress=layerDuration>introDuration?Math.max(0,Math.min(1,(elapsed-introDuration)/(layerDuration-introDuration))):1;
+  let z=fifth?(elapsed<introDuration?introStart+(introEnd-introStart)*introProgress:introEnd+(maxScale-introEnd)*tailProgress):Math.min(maxScale,startScale+ (maxScale-startScale)*progress);
+  const rotation=fifth?(-10*(1-progress))*Math.PI/180:0;
+  let dx=0,dy=0;
+  const entryDuration=Math.min(entrySeconds,layerDuration*.25);
+  const t=Math.min(1,elapsed/Math.max(.001,entryDuration));
+  const k=.22;
+  const remain=t<=1-k?1-t/(1-k/2):(1-t)*(1-t)/(2*k*(1-k/2));
+  const travelX=(FBW+fw*startScale)/2+4,travelY=(FBH+fh*startScale)/2+4;
+  if(preset===0)dx=travelX*remain;
+  else if(preset===1)dx=-travelX*remain;
+  else if(preset===2)dy=-travelY*remain;
+  else if(preset===3)dy=travelY*remain;
+  else if(preset===5){dx=-travelX*remain;dy=-travelY*.38*remain;}
+  else if(preset===6){dx=travelX*remain;dy=-travelY*.22*remain;z*=1-.04*remain;}
+  const fw2=fw*z,fh2=fh*z,x=(FBW-fw2)/2+dx,y=(FBH-fh2)/2+dy;
+  const radius=Math.min(fw2,fh2)*cornerRadius/100;
+  fctx.save();
+  if(rotation){fctx.translate(x+fw2/2,y+fh2/2);fctx.rotate(rotation);fctx.translate(-x-fw2/2,-y-fh2/2);}
+  fctx.save();fctx.beginPath();fctx.moveTo(x+radius,y);fctx.arcTo(x+fw2,y,x+fw2,y+fh2,radius);fctx.arcTo(x+fw2,y+fh2,x,y+fh2,radius);fctx.arcTo(x,y+fh2,x,y,radius);fctx.arcTo(x,y,x+fw2,y,radius);fctx.closePath();fctx.clip();fctx.drawImage(frame,x,y,fw2,fh2);fctx.restore();
+  const stroke=Math.min(borderWidth,fw2/2,fh2/2);
+  if(stroke>0){const inset=stroke/2,bx=x+inset,by=y+inset,bw=fw2-stroke,bh=fh2-stroke,br=Math.max(0,Math.min(radius-inset,bw/2,bh/2));fctx.save();fctx.beginPath();fctx.moveTo(bx+br,by);fctx.arcTo(bx+bw,by,bx+bw,by+bh,br);fctx.arcTo(bx+bw,by+bh,bx,by+bh,br);fctx.arcTo(bx,by+bh,bx,by,br);fctx.arcTo(bx,by,bx+bw,by,br);fctx.closePath();fctx.strokeStyle='#fff';fctx.lineWidth=stroke;fctx.stroke();fctx.restore();}
+  fctx.restore();
+ }else{
+  fctx.drawImage(img,gx,gy,iw*fbScale,ih*fbScale);
+ }
+ // Same FB foreground layer, unchanged in scale/crop; only fit the portrait
+ // composition to the 16:9 canvas height. No extra YT zoom is applied.
+ const fgW=FBW*(H/FBH),fgH=H,fgX=(W-fgW)/2;
+ ctx.drawImage(fbLayer,fgX,0,fgW,fgH);
+}
 function paint(){
  // Active footage paints first; while seeking, retain the previous frame instead of flashing black.
  if(updateVideo())return;
@@ -761,6 +897,11 @@ function paint(){
  for(const cut of sortedCuts){if(currentTime>=cut)imageIndex++;else break;}
  const item=videoClips.some(v=>v.slot===videoBounds()[imageIndex])?null:(dropPreview || imageAtSlot(imageIndex));
  if(item&&item.img.complete&&item.img.naturalWidth){
+  if(canvasFormat==='YT'&&(item.img.naturalWidth!==1920||item.img.naturalHeight!==1080)){
+   paintYTImageFromFB(item,imageIndex,sortedCuts);
+   if(editItem===item){const fbW=1080,fbH=1350,iw=item.img.naturalWidth,ih=item.img.naturalHeight,base=Math.max(fbH/ih,fbW/iw),m=getImageManual(item,'FB')||{scale:base,x:0,y:0};updateGhost(item,{scale:Math.max(base,m.scale||base),x:m.x??0,y:m.y??0});}
+   return;
+  }
   const g=geometry(item);
   if(mode==='edit'){
    const start=imageIndex===0?0:sortedCuts[imageIndex-1];
