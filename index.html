@@ -1121,33 +1121,94 @@ function blurRectsForTarget(target){
  if(target.slot!=null){const variants=images.filter(x=>x.slot===target.slot);const shared=variants.find(x=>x.blurRects?.length);if(shared)return shared.blurRects;}
  return target.blurRects||[];
 }
+// Return the current on-canvas bounds of the actual media layer. Blur regions
+// are stored as normalized coordinates INSIDE these bounds, not as canvas
+// coordinates, so slide/zoom animation moves the blur with its image/video.
+function activeMediaCanvasRect(target=activeBlurTarget()){
+ if(!target)return null;
+ const portrait=canvasFormat==='YT'&&(target.img?isYTPortraitImage(target):target.provider==='local'?isYTPortraitVideo(target):false);
+ if(target.provider==='local'){
+  const el=getLocal(target),vw=Math.max(1,el.videoWidth||16),vh=Math.max(1,el.videoHeight||9);
+  if(portrait){
+   const fbState=videoCropState(target),zoom=fbState.zoom||1,scale=Math.max(1080/vw,1350/vh)*zoom;
+   const fw=vw*scale,fh=vh*scale,limit=Math.max(0,(fw-1080)/2),offset=Math.max(-limit,Math.min(limit,(fbState.offset||0)*1080));
+   const fit=stage.height/1350,fgX=(stage.width-stage.height*(1080/1350))/2;
+   return {x:fgX+((1080-fw)/2+offset)*fit,y:(1350-fh)/2*fit,w:fw*fit,h:fh*fit};
+  }
+  const vs=getVideoCanvasState(target),z=vs.zoom||1,scale=Math.max(stage.width/vw,stage.height/vh)*z,w=vw*scale,h=vh*scale;
+  const limit=Math.max(0,(w-stage.width)/2),offset=Math.max(-limit,Math.min(limit,(vs.offset||0)*stage.width));
+  return {x:(stage.width-w)/2+offset,y:(stage.height-h)/2,w,h};
+ }
+ if(!target.img?.naturalWidth)return null;
+ if(portrait){
+  const FBW=1080,FBH=1350,fit=stage.height/FBH,fgX=(stage.width-FBW*fit)/2;
+  const twin=target.format==='YT'?images.find(other=>other!==target&&other.slot===target.slot&&other.format==='FB'&&other.img?.complete&&other.img?.naturalWidth):null;
+  if(twin&&!getImageCanvasState(target,'YT').portraitManual&&editItem!==target)return {x:fgX,y:0,w:FBW*fit,h:FBH*fit};
+  const g=geometry(target),iw=target.img.naturalWidth,ih=target.img.naturalHeight;
+  if(mode!=='edit')return {x:fgX+g.x*fit,y:g.y*fit,w:iw*g.scale*fit,h:ih*g.scale*fit};
+  const left=Math.max(0,g.x),top=Math.max(0,g.y),right=Math.min(FBW,g.x+iw*g.scale),bottom=Math.min(FBH,g.y+ih*g.scale);
+  if(right<=left||bottom<=top)return null;
+  const fw=right-left,fh=bottom-top,sorted=[...cuts].filter(x=>x>0).sort((a,b)=>a-b);let index=0;for(const cut of sorted){if(currentTime>=cut)index++;else break;}
+  const start=index===0?0:sorted[index-1],end=sorted[index]??duration,layerDuration=Math.max(0,end-start),elapsed=dropPreview?0:Math.max(0,Math.min(end-start,currentTime-start));
+  const progress=end>start?Math.max(0,Math.min(1,elapsed/(end-start))):1,startScale=Math.max(.05,maxScale-(speed/100)*layerDuration),preset=imageAnimationPreset(index,target,'YT'),fifth=preset===4;
+  const introDuration=Math.min(.3,layerDuration*.5),introProgress=introDuration>0?Math.min(1,elapsed/introDuration):1,introStart=Math.max(.01,startScale-.10),introEnd=Math.min(maxScale,startScale+.10),tailProgress=layerDuration>introDuration?Math.max(0,Math.min(1,(elapsed-introDuration)/(layerDuration-introDuration))):1;
+  let z=fifth?(elapsed<introDuration?introStart+(introEnd-introStart)*introProgress:introEnd+(maxScale-introEnd)*tailProgress):Math.min(maxScale,startScale+(maxScale-startScale)*progress);
+  const entryDuration=Math.min(entrySeconds,layerDuration*.25),t=Math.min(1,elapsed/Math.max(.001,entryDuration)),k=.22,remain=t<=1-k?1-t/(1-k/2):(1-t)*(1-t)/(2*k*(1-k/2));
+  const travelX=(FBW+fw*startScale)/2+4,travelY=(FBH+fh*startScale)/2+4;let dx=0,dy=0;
+  if(preset===0)dx=travelX*remain;else if(preset===1)dx=-travelX*remain;else if(preset===2)dy=-travelY*remain;else if(preset===3)dy=travelY*remain;else if(preset===5){dx=-travelX*remain;dy=-travelY*.38*remain;}else if(preset===6){dx=travelX*remain;dy=-travelY*.22*remain;z*=1-.04*remain;}
+  const w=fw*z,h=fh*z,x=(FBW-w)/2+dx,y=(FBH-h)/2+dy;
+  return {x:fgX+x*fit,y:y*fit,w:w*fit,h:h*fit};
+ }
+ const g=geometry(target),iw=target.img.naturalWidth,ih=target.img.naturalHeight;
+ if(mode!=='edit')return {x:g.x,y:g.y,w:iw*g.scale,h:ih*g.scale};
+ const sorted=[...cuts].filter(x=>x>0).sort((a,b)=>a-b);let index=0;for(const cut of sorted){if(currentTime>=cut)index++;else break;}
+ const start=index===0?0:sorted[index-1],end=sorted[index]??duration;
+ const layerDuration=Math.max(0,end-start),elapsed=dropPreview?0:Math.max(0,Math.min(end-start,currentTime-start));
+ const progress=end>start?Math.max(0,Math.min(1,elapsed/(end-start))):1;
+ const slideDuration=Math.min(.6,layerDuration*.25),zoomDuration=layerDuration-slideDuration;
+ const startScale=Math.max(.05,maxScale-(speed/100)*zoomDuration),preset=imageAnimationPreset(index,target),fifth=preset===4;
+ const introDuration=Math.min(.3,layerDuration*.5),introProgress=introDuration>0?Math.min(1,elapsed/introDuration):1;
+ const introStart=Math.max(.01,startScale-.10),introEnd=Math.min(maxScale,startScale+.10);
+ const tailProgress=layerDuration>introDuration?Math.max(0,Math.min(1,(elapsed-introDuration)/(layerDuration-introDuration))):1;
+ let z=fifth?(elapsed<introDuration?introStart+(introEnd-introStart)*introProgress:introEnd+(maxScale-introEnd)*tailProgress):Math.min(maxScale,startScale+(maxScale-startScale)*progress);
+ const frame=snapshot(target,g);if(!frame)return null;
+ const entryDuration=Math.min(entrySeconds,layerDuration*.25),t=Math.min(1,elapsed/Math.max(.001,entryDuration)),k=.22;
+ const remain=t<=1-k?1-t/(1-k/2):(1-t)*(1-t)/(2*k*(1-k/2));
+ const travelX=(stage.width+frame.w*startScale)/2+4,travelY=(stage.height+frame.h*startScale)/2+4;
+ let dx=0,dy=0;if(preset===0)dx=travelX*remain;else if(preset===1)dx=-travelX*remain;else if(preset===2)dy=-travelY*remain;else if(preset===3)dy=travelY*remain;else if(preset===5){dx=-travelX*remain;dy=-travelY*.38*remain;}else if(preset===6){dx=travelX*remain;dy=-travelY*.22*remain;z*=1-.04*remain;}
+ const w=frame.w*z,h=frame.h*z;
+ return {x:(stage.width-w)/2+dx,y:(stage.height-h)/2+dy,w,h};
+}
+function mapMediaBlurRect(r,mediaRect){
+ if(r.space!=='media'||!mediaRect)return {x:r.x*stage.width,y:r.y*stage.height,w:r.w*stage.width,h:r.h*stage.height};
+ return {x:mediaRect.x+r.x*mediaRect.w,y:mediaRect.y+r.y*mediaRect.h,w:r.w*mediaRect.w,h:r.h*mediaRect.h};
+}
 function applyBlurRegions(){
- const target=activeBlurTarget(),rects=blurRectsForTarget(target);
+ const target=activeBlurTarget(),rects=blurRectsForTarget(target),mediaRect=activeMediaCanvasRect(target);
  if(rects.length){
   const copy=document.createElement('canvas');copy.width=stage.width;copy.height=stage.height;copy.getContext('2d').drawImage(stage,0,0);
-  for(const r of rects){let rx=r.x,ry=r.y,rw=r.w,rh=r.h;
-   const portraitTarget=canvasFormat==='YT'&&(target?.img?isYTPortraitImage(target):target&&target.provider==='local'?isYTPortraitVideo(target):false);
-   if(portraitTarget){rx=.275+rx*.45;rw*=.45;}
-   const x=Math.max(0,rx*stage.width),y=Math.max(0,ry*stage.height),w=Math.max(1,rw*stage.width),h=Math.max(1,rh*stage.height);
-   const pad=Math.max(8,Math.min(28,Math.min(w,h)*.18));stageCtxSave();
-   ctx.beginPath();ctx.rect(Math.max(0,x-pad),Math.max(0,y-pad),Math.min(stage.width-x+pad,w+pad*2),Math.min(stage.height-y+pad,h+pad*2));ctx.clip();ctx.filter='blur(16px)';ctx.drawImage(copy,0,0);ctx.restore();
+  for(const r of rects){
+   const q=mapMediaBlurRect(r,mediaRect),x=Math.max(0,q.x),y=Math.max(0,q.y),w=Math.max(1,q.w),h=Math.max(1,q.h);
+   const pad=Math.max(8,Math.min(28,Math.min(w,h)*.18));ctx.save();
+   ctx.beginPath();ctx.rect(Math.max(0,x-pad),Math.max(0,y-pad),Math.min(stage.width-Math.max(0,x-pad),w+pad*2),Math.min(stage.height-Math.max(0,y-pad),h+pad*2));ctx.clip();ctx.filter='blur(16px)';ctx.drawImage(copy,0,0);ctx.restore();
   }
  }
- if(blurPreviewRect){const r=blurPreviewRect;let px=r.x,pw=r.w;if(canvasFormat==='YT'){const target=activeBlurTarget(),portraitTarget=target&&(target.img?isYTPortraitImage(target):target.provider==='local'?isYTPortraitVideo(target):false);if(portraitTarget){px=.275+px*.45;pw*=.45;}}ctx.save();ctx.strokeStyle='#ffffff';ctx.lineWidth=Math.max(2,stage.width/700);ctx.setLineDash([10,7]);ctx.strokeRect(px*stage.width,r.y*stage.height,pw*stage.width,r.h*stage.height);ctx.restore();}
+ if(blurPreviewRect&&mediaRect){const r=blurPreviewRect,px=mediaRect.x+r.x*mediaRect.w,py=mediaRect.y+r.y*mediaRect.h,pw=r.w*mediaRect.w,ph=r.h*mediaRect.h;ctx.save();ctx.strokeStyle='#ffffff';ctx.lineWidth=Math.max(2,stage.width/700);ctx.setLineDash([10,7]);ctx.strokeRect(px,py,pw,ph);ctx.restore();}
 }
 function stageCtxSave(){ctx.save();}
 function paint(){paintBase();applyBlurRegions();}
 preview.addEventListener('pointerdown',e=>{
  if(!blurMode||e.button!==0)return;const r=stage.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
  const target=activeBlurTarget();if(!target)return;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
- let x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
- const portraitTarget=canvasFormat==='YT'&&(target?.img?isYTPortraitImage(target):target&&target.provider==='local'?isYTPortraitVideo(target):false);
- if(portraitTarget){if(x<.275||x>.725)return;x=(x-.275)/.45;}
- blurDrag={pointerId:e.pointerId,target,x,y,portraitTarget};blurPreviewRect={x,y,w:0,h:0};
+ const mediaRect=activeMediaCanvasRect(target);if(!mediaRect||mediaRect.w<=0||mediaRect.h<=0)return;
+ const px=e.clientX-r.left,py=e.clientY-r.top;
+ if(px<mediaRect.x||px>mediaRect.x+mediaRect.w||py<mediaRect.y||py>mediaRect.y+mediaRect.h)return;
+ const x=(px-mediaRect.x)/mediaRect.w,y=(py-mediaRect.y)/mediaRect.h;
+ blurDrag={pointerId:e.pointerId,target,x,y,mediaRect};blurPreviewRect={x,y,w:0,h:0};
  try{preview.setPointerCapture(e.pointerId);}catch(_){}paint();
  },true);
-preview.addEventListener('pointermove',e=>{if(!blurDrag||e.pointerId!==blurDrag.pointerId)return;e.preventDefault();e.stopImmediatePropagation();const r=stage.getBoundingClientRect();let x=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y=Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));if(blurDrag.portraitTarget)x=Math.max(0,Math.min(1,(x-.275)/.45));blurPreviewRect={x:Math.min(x,blurDrag.x),y:Math.min(y,blurDrag.y),w:Math.abs(x-blurDrag.x),h:Math.abs(y-blurDrag.y)};paint();},true);
-function finishBlurSelection(e){if(!blurDrag||e.pointerId!==blurDrag.pointerId)return;e.preventDefault();e.stopImmediatePropagation();const r=blurPreviewRect,target=blurDrag.target;blurDrag=null;blurPreviewRect=null;if(r&&r.w>.005&&r.h>.005){target.blurRects=target.blurRects||[];target.blurRects.push(r);if(target.slot!=null){for(const item of images.filter(x=>x.slot===target.slot))item.blurRects=target.blurRects;}saveProject();}paint();}
+preview.addEventListener('pointermove',e=>{if(!blurDrag||e.pointerId!==blurDrag.pointerId)return;e.preventDefault();e.stopImmediatePropagation();const r=stage.getBoundingClientRect(),m=blurDrag.mediaRect;const px=Math.max(m.x,Math.min(m.x+m.w,e.clientX-r.left)),py=Math.max(m.y,Math.min(m.y+m.h,e.clientY-r.top));const x=(px-m.x)/m.w,y=(py-m.y)/m.h;blurPreviewRect={x:Math.min(x,blurDrag.x),y:Math.min(y,blurDrag.y),w:Math.abs(x-blurDrag.x),h:Math.abs(y-blurDrag.y)};paint();},true);
+function finishBlurSelection(e){if(!blurDrag||e.pointerId!==blurDrag.pointerId)return;e.preventDefault();e.stopImmediatePropagation();const r=blurPreviewRect,target=blurDrag.target;blurDrag=null;blurPreviewRect=null;if(r&&r.w>.005&&r.h>.005){target.blurRects=target.blurRects||[];target.blurRects.push({...r,space:'media'});if(target.slot!=null){for(const item of images.filter(x=>x.slot===target.slot))item.blurRects=target.blurRects;}saveProject();}paint();}
 preview.addEventListener('pointerup',finishBlurSelection,true);preview.addEventListener('pointercancel',finishBlurSelection,true);
 function bindDrop(box,input,handler){
  box.addEventListener('click',()=>input.click());
