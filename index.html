@@ -299,18 +299,14 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 .text-clip.selected{outline:1px solid #c9a8f1!important;box-shadow:0 0 0 1px #9c78c733!important}
 #videoPanel{display:flex!important;flex-direction:column!important;gap:10px!important;min-height:0!important}
 #videoPanel>.video-import{flex:0 0 auto!important;min-height:0!important}
-#textEditorPanel{display:none;flex:1 1 auto;min-height:180px;margin:0!important;padding:10px;background:#202328;border:1px solid #3b424c;border-radius:5px;flex-direction:column;gap:9px;overflow:hidden}
-#textEditorPanel.open{display:flex;min-height:180px}
+#textEditorPanel{display:flex!important;flex:1 1 auto;min-height:180px;margin:0!important;padding:10px;background:#202328;border:1px solid #3b424c;border-radius:5px;flex-direction:column;gap:9px;overflow:hidden}
 #textTrack .text-clip{z-index:5;pointer-events:auto;user-select:none}
 #textTrack .text-clip.selected{outline:2px solid #c9a8f1!important;outline-offset:-2px}
 #textTrack .track-label{z-index:6}
 .marker{pointer-events:none!important}
-.text-editor-heading,.text-editor-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto}
-.text-editor-heading strong{font-size:12px;font-weight:600;color:#dce4ef}
-#textEditorSlot{font:10px monospace;color:#929aa6}
+.text-editor-controls{display:flex;align-items:center;justify-content:flex-start;gap:8px;flex:0 0 auto}
 .text-editor-controls button[aria-pressed="true"]{background:#54718f!important;border-color:#87a6c9!important;color:#fff!important}
 #textInputArea{display:block;flex:1 1 auto;width:100%;min-height:130px;resize:vertical;padding:10px;line-height:1.55;white-space:pre-wrap}
-#nextTextBox:disabled{opacity:.35}
 @media(max-width:650px){#textEditorPanel{min-height:220px}}
 </style>
 
@@ -320,13 +316,11 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 @media (min-width:651px){
   #videoPanel{grid-row:1 / 3!important;position:relative!important;align-self:stretch!important;min-height:0!important;height:100%!important;overflow:visible!important}
   #videoPanel>.video-import{flex:0 0 auto!important;min-height:0!important}
-  #textEditorPanel{position:absolute!important;left:9px!important;right:9px!important;top:calc(100% - var(--timeline-h,390px) - 8px)!important;bottom:0!important;width:auto!important;height:auto!important;max-height:none!important;margin:0!important;z-index:12!important}
-  #textEditorPanel.open{min-height:0!important}
+  #textEditorPanel{position:absolute!important;left:9px!important;right:9px!important;top:calc(100% - var(--timeline-h,390px) - 8px)!important;bottom:0!important;width:auto!important;height:auto!important;max-height:none!important;min-height:0!important;margin:0!important;z-index:12!important}
 }
 @media (max-width:650px){
   #videoPanel{grid-row:auto!important;position:static!important;height:auto!important;overflow:visible!important}
-  #textEditorPanel{position:static!important;width:auto!important;height:auto!important;max-height:none!important}
-  #textEditorPanel.open{min-height:220px!important}
+  #textEditorPanel{position:static!important;width:auto!important;height:auto!important;max-height:none!important;min-height:220px!important}
 }
 </style>
 
@@ -336,8 +330,7 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
  <div class="top">
   <div class="video-import video-panel" id="videoPanel"><strong>Video Clip Import</strong><div class="video-import"><input id="videoLink" placeholder="YouTube বা Facebook লিংক পেস্ট করুন"><div id="videoHistory" aria-label="Previously used YouTube videos"></div><div id="sourcePreview" style="position:relative;width:100%;aspect-ratio:16/9;background:#000"><button id="captureYouTubeFrame" type="button" class="secondary" disabled>Capture Frame (PNG)</button></div><button id="confirmVideo" class="confirm-compact" disabled>Confirm Selection</button><div id="clipEditor" class="clip-editor"><div id="clipRuler" class="clip-ruler"></div><div id="clipTrack" class="clip-track"><div id="clipSelectedRange"></div><input id="clipStart" type="range" min="0" max="0" step="0.001" value="0" aria-label="Start pin"><input id="clipEnd" type="range" min="0" max="0" step="0.001" value="0" aria-label="End pin"></div></div><button id="importVideo" class="secondary" style="display:none" disabled>ইমপোর্ট</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div>
    <section id="textEditorPanel" aria-label="Text layer editor">
-    <div class="text-editor-heading"><strong id="textEditorTitle">Text Box</strong><span id="textEditorSlot"></span></div>
-    <div class="text-editor-controls"><button id="textInputTab" type="button" aria-pressed="true">Text Input</button><button id="nextTextBox" class="secondary" type="button">পরবর্তি</button></div>
+    <div class="text-editor-controls"><button id="textInputTab" type="button" aria-pressed="true">Text Input</button></div>
     <textarea id="textInputArea" placeholder="এখানে লেখা পেস্ট করুন..."></textarea>
    </section></div>
    <div class="v-resizer" id="videoResizer" title="ডানে-বামে টেনে Video Clip Import-এর প্রস্থ পরিবর্তন করুন"></div>
@@ -655,11 +648,8 @@ let selectedLayer=null;
 let textBoxes=[],activeTextBox=null;
 function textBoxAtSlot(slot){return textBoxes.find(box=>Math.abs(box.slot-slot)<0.001)||null;}
 function openTextBox(box){
- if(!box)return;activeTextBox=box;setPlayhead(box.slot);$('textEditorPanel').classList.add('open');
- $('textEditorTitle').textContent='Text Box '+(textBoxes.indexOf(box)+1);
- $('textEditorSlot').textContent=box.slot.toFixed(2)+'s';
+ if(!box)return;activeTextBox=box;setPlayhead(box.slot);
  $('textInputArea').value=box.text||'';$('textInputTab').setAttribute('aria-pressed','true');
- $('nextTextBox').disabled=textBoxes.indexOf(box)>=textBoxes.length-1;
  $('textInputArea').focus();
 }
 function addTextBoxesForCuts(){
@@ -668,11 +658,9 @@ function addTextBoxesForCuts(){
  for(const slot of points){if(!textBoxAtSlot(slot)){textBoxes.push({slot,text:''});added++;}}
  textBoxes.sort((a,b)=>a.slot-b.slot);
  if(textBoxes.length){openTextBox(textBoxes[0]);render();saveProject();}
- if(!added&&textBoxes.length)$('textEditorTitle').textContent='Text Box তৈরি আছে';
 }
 $('addTextBoxes').addEventListener('click',()=>{if(!restoringProject)addTextBoxesForCuts();});
 $('textInputTab').addEventListener('click',()=>{$('textInputTab').setAttribute('aria-pressed','true');$('textInputArea').focus();});
-$('nextTextBox').addEventListener('click',()=>{if(!activeTextBox)return;const next=textBoxes[textBoxes.indexOf(activeTextBox)+1];if(next)openTextBox(next);});
 $('textInputArea').addEventListener('input',()=>{if(!activeTextBox)return;activeTextBox.text=$('textInputArea').value;paint();saveProject();});
 
 // One shared logical footage layer per cut slot; FB/YT captures are media variants.
@@ -1804,7 +1792,7 @@ async function applyProjectState(snapshot){
   stopPlayback();endCrop();if(videoEditing)finishVideoEdit();
   for(const item of images)if(item.url)URL.revokeObjectURL(item.url);
   for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();
-  images=[];videoClips=(snapshot.videoClips||[]).map(v=>({...v}));cuts=[...(snapshot.cuts||[])];youtubeHistory=(snapshot.youtubeHistory||[]).map(v=>({...v}));textBoxes=(snapshot.textBoxes||[]).map(b=>({slot:b.slot,text:b.text||''}));activeTextBox=null;$('textEditorPanel').classList.remove('open');duration=Math.max(1,snapshot.duration||30,...cuts);
+  images=[];videoClips=(snapshot.videoClips||[]).map(v=>({...v}));cuts=[...(snapshot.cuts||[])];youtubeHistory=(snapshot.youtubeHistory||[]).map(v=>({...v}));textBoxes=(snapshot.textBoxes||[]).map(b=>({slot:b.slot,text:b.text||''}));activeTextBox=null;duration=Math.max(1,snapshot.duration||30,...cuts);
   audioFile=snapshot.audio||null;if(audioURL)URL.revokeObjectURL(audioURL);audioURL='';audio.removeAttribute('src');audio.load();
   if(audioFile){audioURL=URL.createObjectURL(audioFile);audio.src=audioURL;$('audioName').textContent=audioFile.name;audio.onloadedmetadata=()=>{duration=Math.max(1,audio.duration||30,...cuts);render();syncBackgroundAudioQueue(true);};}
   else $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';
@@ -1847,7 +1835,7 @@ $('resetProject').onclick=async()=>{
  stopPlayback();endCrop();audio.onloadedmetadata=null;audio.removeAttribute('src');audio.load();
  if(audioURL)URL.revokeObjectURL(audioURL);audioURL='';audioFile=null;
  for(const item of images)URL.revokeObjectURL(item.url);
- for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();images=[];selectedLayer=null;textBoxes=[];activeTextBox=null;$('textEditorPanel').classList.remove('open');cuts=[];videoClips=[];videoDraft=null;hideVideo();dropPreview=null;duration=30;currentTime=0;youtubeHistory=[];renderVideoHistory();undoStack=[];redoStack=[];lastHistorySnapshot=null;bgAudioEnabled=false;window.__bgAudioSourceReady=false;syncBackgroundAudioQueue(false);
+ for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();images=[];selectedLayer=null;textBoxes=[];activeTextBox=null;cuts=[];videoClips=[];videoDraft=null;hideVideo();dropPreview=null;duration=30;currentTime=0;youtubeHistory=[];renderVideoHistory();undoStack=[];redoStack=[];lastHistorySnapshot=null;bgAudioEnabled=false;window.__bgAudioSourceReady=false;syncBackgroundAudioQueue(false);
  $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';$('imageName').textContent='ইমেজ দিন বা ক্লিক করুন';$('cutText').value='';
  stopTimelineScroll();trackArea.scrollLeft=0;render();saveProject();
 };
