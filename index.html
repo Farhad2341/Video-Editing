@@ -1572,8 +1572,8 @@ function render(){
     const end=Math.max(start,Math.min(nextText.length,selectionEnd));
     input.setSelectionRange(start,end);
    }
-   // Do not call focus() or set the caret from the clicked layer's position.
-   setPlayhead(box.slot);
+   // Selecting a text layer must not move the timeline playhead.
+   // Keep the existing playhead time and the editor's current caret/selection.
    render();
   });
   clip.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();});
