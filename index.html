@@ -647,10 +647,15 @@ function rememberYouTubeVideo(draft,title){rememberSourceVideo(draft,title);}
 let selectedLayer=null;
 let textBoxes=[],activeTextBox=null;
 function textBoxAtSlot(slot){return textBoxes.find(box=>Math.abs(box.slot-slot)<0.001)||null;}
-function openTextBox(box){
- if(!box)return;activeTextBox=box;setPlayhead(box.slot);
- $('textInputArea').value=box.text||'';$('textInputTab').setAttribute('aria-pressed','true');
- $('textInputArea').focus();
+function openTextBox(box,caretIndex=null){
+ if(!box)return;
+ const sameBox=activeTextBox===box;
+ activeTextBox=box;setPlayhead(box.slot);
+ const input=$('textInputArea');
+ if(!sameBox||input.value!==(box.text||''))input.value=box.text||'';
+ $('textInputTab').setAttribute('aria-pressed','true');
+ input.focus();
+ if(caretIndex!==null){const pos=Math.max(0,Math.min(input.value.length,caretIndex));input.setSelectionRange(pos,pos);}
 }
 function addTextBoxesForCuts(){
  const points=[0,...cuts.filter(x=>x>0&&x<duration).sort((a,b)=>a-b)];
@@ -1551,8 +1556,13 @@ function render(){
   clip.style.left=(box.slot*scale)+'px';clip.style.width=Math.max(24,(end-box.slot)*scale-3)+'px';
   clip.textContent=box.text?.trim()?box.text.trim().replace(/\s+/g,' ').slice(0,42):'Text Box '+(i+1);
   clip.title=box.text||'Empty text box';
-  clip.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();openTextBox(box);render();});
-  clip.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(activeTextBox!==box){openTextBox(box);render();}});
+  clip.addEventListener('pointerdown',e=>{
+   if(e.button!==0)return;e.preventDefault();e.stopPropagation();
+   const rect=clip.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/Math.max(1,rect.width)));
+   const text=box.text||'',caretIndex=Math.round(fraction*text.length);
+   openTextBox(box,caretIndex);render();
+  });
+  clip.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();});
   $('textTrack').append(clip);
  });
  // Draw one timeline layer per occupied cut, selecting the current format's media.
