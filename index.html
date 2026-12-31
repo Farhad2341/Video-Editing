@@ -1560,10 +1560,12 @@ function paintTextLayer(){
  }
  const nonEmpty=lines.filter(line=>line.entries.length);
  if(!nonEmpty.length){ctx.restore();return;}
- const maxLines=Math.max(1,Math.floor(stage.height*.55/lineHeight));
- const displayLines=nonEmpty.slice(-maxLines),blockHeight=displayLines.length*lineHeight;
+ // Pin the first line to the configured vertical position. Additional lines
+ // are added only below it; the anchor never shifts upward as text grows.
  const anchorY=stage.height*TEXT_VERTICAL_POSITION;
- const firstY=anchorY-blockHeight/2+lineHeight/2;
+ const maxLines=Math.max(1,Math.floor((stage.height-anchorY-lineHeight/2)/lineHeight)+1);
+ const displayLines=nonEmpty.slice(0,maxLines);
+ const firstY=anchorY;
  const lineData=displayLines.map((line,i)=>{
   const text=line.entries.map(x=>x.g).join(''),width=ctx.measureText(text).width;
   return {entries:line.entries,text,width,x:(stage.width-width)/2,y:firstY+i*lineHeight};
