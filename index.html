@@ -431,20 +431,30 @@ function imageCropManual(item){
  if(isYTPortraitImage(item))return getImageCanvasState(item,'YT').portraitManual||getImageManual(item,'FB');
  return getImageManual(item);
 }
+function clampImageOffset(position,viewportSize,imageSize){
+ // When the image is smaller than the viewport, keep it within the canvas;
+ // when larger, keep the viewport covered without exposing empty edges.
+ const min=Math.min(0,viewportSize-imageSize),max=Math.max(0,viewportSize-imageSize);
+ return Math.max(min,Math.min(max,position));
+}
 function geometry(item){
  const vp=imageViewport(item);
  const iw=item.img.naturalWidth,ih=item.img.naturalHeight;
  const f=item.focus||{x:.5,y:.5};
  const fx=Math.max(0,Math.min(1,f.x))*iw;
  const fy=Math.max(0,Math.min(1,f.y))*ih;
- // Fit height first, then enlarge only enough to cover the width.
- const scale=Math.max(vp.h/ih,vp.w/iw);
- const x=Math.min(0,Math.max(vp.w-iw*scale,vp.w/2-fx*scale));
- const y=Math.min(0,Math.max(vp.h-ih*scale,vp.h/2-fy*scale));
- const m=imageCropManual(item)||{scale,x,y};
- const actualScale=Math.max(scale,m.scale);
- const minX=vp.w-iw*(canvasFormat==='YT'?actualScale:m.scale),minY=vp.h-ih*(canvasFormat==='YT'?actualScale:m.scale);
- return {scale:actualScale,x:Math.max(minX,Math.min(0,m.x)),y:Math.max(minY,Math.min(0,m.y))};
+ // Default fit covers the canvas; manual zoom may now go below this size.
+ const baseScale=Math.max(vp.h/ih,vp.w/iw);
+ const baseX=Math.min(0,Math.max(vp.w-iw*baseScale,vp.w/2-fx*baseScale));
+ const baseY=Math.min(0,Math.max(vp.h-ih*baseScale,vp.h/2-fy*baseScale));
+ const m=imageCropManual(item);
+ if(!m)return {scale:baseScale,x:baseX,y:baseY};
+ const actualScale=Math.max(baseScale*.05,Number(m.scale)||baseScale);
+ return {
+  scale:actualScale,
+  x:clampImageOffset(Number(m.x)||0,vp.w,iw*actualScale),
+  y:clampImageOffset(Number(m.y)||0,vp.h,ih*actualScale)
+ };
 }
 function endCrop(){if(canvasFormat==='YT'&&editItem&&zoomTarget!==null)saveProject();stopZoom();editItem=null;drag=null;preview.classList.remove('editing');ghost.removeAttribute('src');}
 function updateGhost(item,g){
@@ -466,7 +476,7 @@ function animateZoom(){
  const done=Math.abs(diff)<g.scale*.0001;
  const scale=done?zoomTarget:g.scale+diff*.18;
  const nx=g.x+(g.scale-scale)*iw/2,ny=g.y+(g.scale-scale)*ih/2;
-  setImageManual(editItem,{scale,x:Math.max(vp.w-iw*scale,Math.min(0,nx)),y:Math.max(vp.h-ih*scale,Math.min(0,ny))});
+  setImageManual(editItem,{scale,x:clampImageOffset(nx,vp.w,iw*scale),y:clampImageOffset(ny,vp.h,ih*scale)});
  paint();
  if(done){zoomTarget=null;saveProject();}else zoomFrame=requestAnimationFrame(animateZoom);
 }
@@ -476,14 +486,14 @@ preview.addEventListener('wheel',e=>{
  const g=geometry(editItem),vp=imageViewport(editItem),base=canvasFormat==='YT'?Math.max(vp.h/editItem.img.naturalHeight,vp.w/editItem.img.naturalWidth):stage.height/editItem.img.naturalHeight;
  const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?stage.clientHeight:1);
  const step=Math.max(-1,Math.min(1,delta/100));
- zoomTarget=Math.max(base,Math.min(base*20,(zoomTarget??g.scale)*Math.exp(-step*.015)));
+ zoomTarget=Math.max(base*.05,Math.min(base*20,(zoomTarget??g.scale)*Math.exp(-step*.015)));
  drag=null;
  if(!zoomFrame)zoomFrame=requestAnimationFrame(animateZoom);
 },{passive:false});
 for(const el of [stage,ghost]){
  el.addEventListener('pointerdown',e=>{if(!editItem||e.button!==0)return;stopZoom();const g=geometry(editItem);drag={id:e.pointerId,x:e.clientX,y:e.clientY,g:{...g}};el.setPointerCapture(e.pointerId);});
  el.addEventListener('pointermove',e=>{if(!drag||!editItem||drag.id!==e.pointerId)return;const g=drag.g,vp=imageViewport(editItem);const dx=(e.clientX-drag.x)*stage.width/(stage.clientWidth*vp.fit),dy=(e.clientY-drag.y)*stage.height/(stage.clientHeight*vp.fit);
-  setImageManual(editItem,{scale:g.scale,x:Math.max(vp.w-editItem.img.naturalWidth*g.scale,Math.min(0,g.x+dx)),y:Math.max(vp.h-editItem.img.naturalHeight*g.scale,Math.min(0,g.y+dy))});paint();});
+  setImageManual(editItem,{scale:g.scale,x:clampImageOffset(g.x+dx,vp.w,editItem.img.naturalWidth*g.scale),y:clampImageOffset(g.y+dy,vp.h,editItem.img.naturalHeight*g.scale)});paint();});
  for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,()=>{if(drag)saveProject();drag=null});
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&editItem){endCrop();paint()}});
@@ -1208,17 +1218,33 @@ function mapMediaBlurRect(r,mediaRect){
  if(r.space!=='media'||!mediaRect)return {x:r.x*stage.width,y:r.y*stage.height,w:r.w*stage.width,h:r.h*stage.height};
  return {x:mediaRect.x+r.x*mediaRect.w,y:mediaRect.y+r.y*mediaRect.h,w:r.w*mediaRect.w,h:r.h*mediaRect.h};
 }
+function traceMediaRoundRect(rect,radius){
+ const x=rect.x,y=rect.y,w=rect.w,h=rect.h,r=Math.max(0,Math.min(radius,w/2,h/2));
+ ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
 function applyBlurRegions(){
  const target=activeBlurTarget(),rects=blurRectsForTarget(target),mediaRect=activeMediaCanvasRect(target);
+ if(!mediaRect)return;
+ const roundedImage=!!(target?.img&&!target.transparentCanvas);
+ const radius=roundedImage?Math.min(mediaRect.w,mediaRect.h)*cornerRadius/100:0;
  if(rects.length){
   const copy=document.createElement('canvas');copy.width=stage.width;copy.height=stage.height;copy.getContext('2d').drawImage(stage,0,0);
   for(const r of rects){
    const q=mapMediaBlurRect(r,mediaRect),x=Math.max(0,q.x),y=Math.max(0,q.y),w=Math.max(1,q.w),h=Math.max(1,q.h);
    const pad=Math.max(8,Math.min(28,Math.min(w,h)*.18));ctx.save();
-   ctx.beginPath();ctx.rect(Math.max(0,x-pad),Math.max(0,y-pad),Math.min(stage.width-Math.max(0,x-pad),w+pad*2),Math.min(stage.height-Math.max(0,y-pad),h+pad*2));ctx.clip();ctx.filter='blur(16px)';ctx.drawImage(copy,0,0);ctx.restore();
+   // Clip every blur operation to the media's rounded outer edge, never the canvas.
+   if(roundedImage){traceMediaRoundRect(mediaRect,radius);ctx.clip();}
+   ctx.beginPath();ctx.rect(Math.max(0,x-pad),Math.max(0,y-pad),Math.min(stage.width-Math.max(0,x-pad),w+pad*2),Math.min(stage.height-Math.max(0,y-pad),h+pad*2));ctx.clip();
+   ctx.filter='blur(16px)';ctx.drawImage(copy,0,0);ctx.restore();
+  }
+  // Blur is painted after the image, so redraw its white stroke last to keep
+  // every blurred pixel strictly inside the rounded image border.
+  if(roundedImage){
+   const stroke=Math.min(borderWidth,mediaRect.w/2,mediaRect.h/2);
+   if(stroke>0){ctx.save();traceMediaRoundRect({x:mediaRect.x+stroke/2,y:mediaRect.y+stroke/2,w:mediaRect.w-stroke,h:mediaRect.h-stroke},Math.max(0,radius-stroke/2));ctx.strokeStyle='#ffffff';ctx.lineWidth=stroke;ctx.stroke();ctx.restore();}
   }
  }
- if(blurPreviewRect&&mediaRect){const r=blurPreviewRect,px=mediaRect.x+r.x*mediaRect.w,py=mediaRect.y+r.y*mediaRect.h,pw=r.w*mediaRect.w,ph=r.h*mediaRect.h;ctx.save();ctx.strokeStyle='#ffffff';ctx.lineWidth=Math.max(2,stage.width/700);ctx.setLineDash([10,7]);ctx.strokeRect(px,py,pw,ph);ctx.restore();}
+ if(blurPreviewRect){const r=blurPreviewRect,px=mediaRect.x+r.x*mediaRect.w,py=mediaRect.y+r.y*mediaRect.h,pw=r.w*mediaRect.w,ph=r.h*mediaRect.h;ctx.save();if(roundedImage){traceMediaRoundRect(mediaRect,radius);ctx.clip();}ctx.strokeStyle='#ffffff';ctx.lineWidth=Math.max(2,stage.width/700);ctx.setLineDash([10,7]);ctx.strokeRect(px,py,pw,ph);ctx.restore();}
 }
 function stageCtxSave(){ctx.save();}
 function paint(){paintBase();applyBlurRegions();}
