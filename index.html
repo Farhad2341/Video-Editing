@@ -285,7 +285,7 @@ body.source-selecting #videoHistory{display:none!important}
 <body>
 <div class="app">
  <div class="top">
-  <div class="video-import video-panel" id="videoPanel"><strong>Video Clip Import</strong><div class="video-import"><input id="videoLink" placeholder="YouTube লিংক পেস্ট করুন"><div id="videoHistory" aria-label="Previously used YouTube videos"></div><div id="sourcePreview" style="width:100%;aspect-ratio:16/9;background:#000"></div><button id="captureYouTubeFrame" type="button" class="secondary" disabled style="display:none;width:100%;margin:2px 0">Capture Frame (PNG)</button><button id="confirmVideo" class="confirm-compact" disabled>Confirm Selection</button><div id="clipEditor" class="clip-editor"><div id="clipRuler" class="clip-ruler"></div><div id="clipTrack" class="clip-track"><div id="clipSelectedRange"></div><input id="clipStart" type="range" min="0" max="0" step="0.001" value="0" aria-label="Start pin"><input id="clipEnd" type="range" min="0" max="0" step="0.001" value="0" aria-label="End pin"></div></div><button id="importVideo" class="secondary" style="display:none" disabled>ইমপোর্ট</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div></div>
+  <div class="video-import video-panel" id="videoPanel"><strong>Video Clip Import</strong><div class="video-import"><input id="videoLink" placeholder="YouTube বা Facebook লিংক পেস্ট করুন"><div id="videoHistory" aria-label="Previously used YouTube videos"></div><div id="sourcePreview" style="width:100%;aspect-ratio:16/9;background:#000"></div><button id="captureYouTubeFrame" type="button" class="secondary" disabled style="display:none;width:100%;margin:2px 0">Capture Frame (PNG)</button><button id="confirmVideo" class="confirm-compact" disabled>Confirm Selection</button><div id="clipEditor" class="clip-editor"><div id="clipRuler" class="clip-ruler"></div><div id="clipTrack" class="clip-track"><div id="clipSelectedRange"></div><input id="clipStart" type="range" min="0" max="0" step="0.001" value="0" aria-label="Start pin"><input id="clipEnd" type="range" min="0" max="0" step="0.001" value="0" aria-label="End pin"></div></div><button id="importVideo" class="secondary" style="display:none" disabled>ইমপোর্ট</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div></div>
   <div class="v-resizer" id="videoResizer" title="ডানে-বামে টেনে Video Clip Import-এর প্রস্থ পরিবর্তন করুন"></div>
   <section class="preview"><div class="format-switch" role="group" aria-label="Canvas format"><button id="fbCanvas" type="button" aria-pressed="true">FB</button><button id="ytCanvas" type="button" aria-pressed="false">YT</button></div><div class="mode-switch"><button id="imageMode" aria-pressed="false">Image Mode</button><button id="editMode" aria-pressed="true">Edit Mode</button></div><img id="cropGhost" alt="" draggable="false"><button id="cropDone">✓ Done</button><canvas id="stage" width="1080" height="1350"></canvas><iframe id="videoFrame" class="video-frame" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></section>
   <div class="v-resizer" id="colResizer" title="ডানদিকের আপলোড অপশনের প্রস্থ পরিবর্তন করুন"></div>
@@ -752,19 +752,19 @@ async function captureVideoFrame(){
 }
 frameCaptureButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();captureVideoFrame();});
 
-async function captureYouTubePreviewFrame(){
+async function captureSourcePreviewFrame(){
  const button=$('captureYouTubeFrame'),status=$('videoStatus');
- if(!sourcePlayer||!videoDraft||!sourceDuration||!clipSlot){status.textContent='আগে একটি YouTube ভিডিও লোড করুন এবং খালি Cut Slot নির্বাচন করুন।';return;}
+ if(!sourcePlayer||!videoDraft||!sourceDuration||!clipSlot){status.textContent='আগে একটি YouTube বা Facebook ভিডিও লোড করুন এবং খালি Cut Slot নির্বাচন করুন।';return;}
  const slot=Number(clipSlot.t);
  if(!Number.isFinite(slot)||!videoBounds().slice(0,-1).some(t=>Math.abs(t-slot)<.001)||slotHasFootage(slot)){status.textContent='নির্বাচিত Cut Slot আর খালি নেই।';return;}
- if(!confirm('YouTube Preview থেকে নির্বাচিত ফ্রেমটি PNG হিসেবে Capture করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;
+ if(!confirm('Preview থেকে নির্বাচিত ফ্রেমটি PNG হিসেবে Capture করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;
  const playerState=sourcePlayer.getPlayerState?.();
  const frameTime=Math.max(0,Math.min(sourceDuration-.001,Number(sourcePlayer.getCurrentTime?.()||0)));
  sourcePlayer.pauseVideo();
  button.disabled=true;frameCaptureButton.disabled=true;
  try{
   status.textContent=`${formatSourceTime(frameTime)} ফ্রেম Extract হচ্ছে...`;
-  const response=await fetch(API_BASE+'/frame',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'https://www.youtube.com/watch?v='+videoDraft.id,time:frameTime,duration:sourceDuration})});
+  const response=await fetch(API_BASE+'/frame',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:sourceUrlForDraft(videoDraft),time:frameTime,duration:sourceDuration})});
   if(!response.ok){let message='YouTube Frame Capture ব্যর্থ হয়েছে।';try{const data=await response.json();message=data.error||message;}catch(_){}throw new Error(message);}
   const sourceBlob=await response.blob();
   if(!sourceBlob.type.includes('image/png'))throw new Error('Server থেকে PNG Frame পাওয়া যায়নি।');
@@ -779,7 +779,8 @@ async function captureYouTubePreviewFrame(){
   drawVideoFlipped(fbCtx,bitmap,(1080-fbW)/2,(1350-fbH)/2,fbW,fbH);
   const fbBlob=await new Promise(resolve=>fbCanvas.toBlob(resolve,'image/png'));
   if(!fbBlob)throw new Error('Facebook PNG তৈরি করা যায়নি।');
-  const fbFile=new File([fbBlob],`youtube-frame-FB-${stamp}.png`,{type:'image/png'});
+  const sourcePrefix=videoDraft.provider==='facebook'?'facebook':'youtube';
+  const fbFile=new File([fbBlob],`${sourcePrefix}-frame-FB-${stamp}.png`,{type:'image/png'});
   // YT variant: wide sources are contain-fitted on a transparent 1920x1080 canvas.
   let ytCanvas,transparentCanvas=false;
   if(vw-vh>=200){
@@ -795,16 +796,16 @@ async function captureYouTubePreviewFrame(){
   const ytBlob=await new Promise(resolve=>ytCanvas.toBlob(resolve,'image/png'));
   bitmap.close?.();
   if(!ytBlob)throw new Error('YouTube PNG তৈরি করা যায়নি।');
-  const ytFile=new File([ytBlob],`youtube-frame-YT-${stamp}-${ytCanvas.width}x${ytCanvas.height}.png`,{type:'image/png'});
+  const ytFile=new File([ytBlob],`${sourcePrefix}-frame-YT-${stamp}-${ytCanvas.width}x${ytCanvas.height}.png`,{type:'image/png'});
   if(restoringProject||importing||!videoBounds().slice(0,-1).some(t=>Math.abs(t-slot)<.001)||slotHasFootage(slot))throw new Error('Capture চলাকালে Cut Slot পরিবর্তিত হয়েছে। আবার চেষ্টা করুন।');
   addImages([fbFile],false,{slot,format:'FB'});
   addImages([ytFile],false,{slot,format:'YT',transparentCanvas});
   dropPreview=null;render();saveProject();
-  status.textContent=`YouTube Frame ${formatSourceTime(frameTime)} সফলভাবে Capture হয়েছে। FB PNG (1080×1350) এবং YT PNG (${ytCanvas.width}×${ytCanvas.height}${transparentCanvas?' Transparent':''}) একই Cut Point ${slot.toFixed(3)}s-এ যোগ হয়েছে।`;
+  status.textContent=`${videoDraft.provider==='facebook'?'Facebook':'YouTube'} Frame ${formatSourceTime(frameTime)} সফলভাবে Capture হয়েছে। FB PNG (1080×1350) এবং YT PNG (${ytCanvas.width}×${ytCanvas.height}${transparentCanvas?' Transparent':''}) একই Cut Point ${slot.toFixed(3)}s-এ যোগ হয়েছে।`;
  }catch(error){status.textContent=error.message||'YouTube Frame Capture করা যায়নি।';}
  finally{button.disabled=false;frameCaptureButton.disabled=false;if(playerState===1)sourcePlayer?.pauseVideo();}
 }
-$('captureYouTubeFrame').addEventListener('click',captureYouTubePreviewFrame);
+$('captureYouTubeFrame').addEventListener('click',captureSourcePreviewFrame);
 
 function videoSourceDuration(v){return Math.max(.001,Number(v.end)-Number(v.start));}
 function videoTimelineDuration(v){return Math.max(.001,Number(v.timelineDuration)||videoSourceDuration(v));}
@@ -905,6 +906,38 @@ function updateVideo(){
 const API_BASE='http://127.0.0.1:8765';
 let importing=false;
 let sourcePlayer=null, sourceDuration=0, sourceGeneration=0, sourceTimer=null, sourceDebounce=null, sourcePlaybackTimer=null;
+let sourceVideoElement=null, sourceMediaUrl='', sourceKind='youtube';
+function makeLocalSourcePlayer(video,title){
+ return {
+  getDuration:()=>Number(video.duration)||sourceDuration||0,
+  getCurrentTime:()=>Number(video.currentTime)||0,
+  getPlayerState:()=>video.ended?0:(video.paused?2:1),
+  pauseVideo:()=>video.pause(),
+  playVideo:()=>video.play().catch(()=>{}),
+  seekTo:(time)=>{const t=Math.max(0,Math.min(Number(video.duration||sourceDuration||0)-.04,Number(time)||0));try{video.currentTime=t;}catch(_){}},
+  getVideoData:()=>({title:title||'Facebook video'}),
+  destroy:()=>{video.pause();video.removeAttribute('src');video.load();video.remove();}
+ };
+}
+function sourceUrlForDraft(draft){return draft?.provider==='youtube'?`https://www.youtube.com/watch?v=${draft.id}`:draft?.url||'';}
+function activateSourceTimeline(durationValue,generation){
+ if(generation!==sourceGeneration)return;
+ sourceDuration=Number(durationValue)||0;
+ if(!(sourceDuration>0)){ $('videoStatus').textContent='ভিডিওর দৈর্ঘ্য পাওয়া যায়নি।';return; }
+ clipSlot=chooseClipSlot();
+ if(!clipSlot){$('videoStatus').textContent='কোনো খালি Cut Slot নেই';return;}
+ clipSlotLength=clipSlot.end-clipSlot.t;clipStartTime=0;clipEndTime=clipSlotLength;clipZoomFactor=1;
+ sourcePlayer?.pauseVideo();syncClip(false);
+ $('videoStatus').textContent=`খালি Cut Slot: ${clipSlot.t.toFixed(3)}s – ${clipSlot.end.toFixed(3)}s`;
+ sourceObservedTime=sourcePlayer?.getCurrentTime?.()||0;
+ sourcePlaybackTimer=setInterval(()=>{
+  if(!sourcePlayer||clipLocked||generation!==sourceGeneration)return;
+  const state=sourcePlayer.getPlayerState(),t=sourcePlayer.getCurrentTime();
+  if(state===1){sourceObservedTime=t;if(!clipPointerActive){clipStartTime=Math.max(0,Math.min(Math.max(0,sourceDuration-clipSlotLength),t));clipEndTime=clipStartTime+clipSlotLength;renderClipControls();positionConfirmAtPin();}}
+  else if(state===2&&!clipPointerActive&&Date.now()>clipSeekHoldUntil&&Math.abs(t-sourceObservedTime)>0.08){sourceObservedTime=t;clipStartTime=Math.max(0,Math.min(Math.max(0,sourceDuration-clipSlotLength),t));clipEndTime=clipStartTime+clipSlotLength;keepClipTimeVisible(clipStartTime);syncClip(false);positionConfirmAtPin();}
+ },80);
+}
+
 let clipStartTime=0, clipEndTime=0, clipLocked=false, clipSlot=null, clipSlotLength=0, clipZoomFactor=1, clipViewStart=0, clipViewEnd=0, clipViewCenter=null, sourceObservedTime=0;
 let clipPanFrame=0, clipPanTargetCenter=null, clipPointerActive=false, clipSeekHoldUntil=0;
 const ytReady=new Promise((resolve,reject)=>{if(window.YT?.Player){resolve();return;}window.onYouTubeIframeAPIReady=resolve;const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>reject(Error('YouTube preview unavailable'));document.head.append(script);});
@@ -983,12 +1016,53 @@ document.addEventListener('keydown',e=>{
 // Frame-step selection: one arrow press moves the active pin by 1/30 second.
 document.addEventListener('keydown',e=>{if(!document.body.classList.contains('source-selecting')||!sourceDuration)return;if(e.altKey||e.ctrlKey||e.metaKey)return;const tag=(e.target?.tagName||'').toUpperCase();if(tag==='INPUT'&&e.target!==$('clipStart')&&e.target!==$('clipEnd'))return;if(tag==='TEXTAREA'||e.target?.isContentEditable)return;if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();const delta=e.key==='ArrowRight'?1/30:-1/30;if(clipLocked){clipEndTime=Math.max(clipStartTime+1/30,Math.min(clipStartTime+clipSlotLength,clipEndTime+delta));renderClipControls();$('importVideo').disabled=importing||clipEndTime<=clipStartTime;}else{clipStartTime=Math.max(0,Math.min(Math.max(0,sourceDuration-clipSlotLength),clipStartTime+delta));clipEndTime=clipStartTime+clipSlotLength;syncClip(true);}});
 window.addEventListener('resize',()=>{if(sourceDuration)renderClipControls();});
-async function loadSource(){const generation=++sourceGeneration;clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceDuration=0;videoDraft=null;resetClipEditor();if(sourcePlayer){sourcePlayer.destroy();sourcePlayer=null;}$('sourcePreview').replaceChildren();$('videoStatus').textContent='ভিডিও লোড হচ্ছে...';$('captureYouTubeFrame').style.display='none';$('captureYouTubeFrame').disabled=true;try{const draft=parseVideo($('videoLink').value);if(draft.provider!=='youtube')throw Error('Use a YouTube link');await ytReady;if(generation!==sourceGeneration)return;videoDraft=draft;document.body.classList.add('source-selecting');const host=document.createElement('div');$('sourcePreview').append(host);sourcePlayer=new YT.Player(host,{width:'100%',height:'100%',videoId:draft.id,playerVars:{playsinline:1,origin:location.origin,autoplay:0,controls:1,disablekb:0,fs:0,modestbranding:1,rel:0,iv_load_policy:3},events:{onReady:()=>{if(generation!==sourceGeneration)return;let tries=0;sourceTimer=setInterval(()=>{if(generation!==sourceGeneration)return;const d=sourcePlayer.getDuration();if(d>0){clearInterval(sourceTimer);sourceDuration=d;clipSlot=chooseClipSlot();if(!clipSlot){$('videoStatus').textContent='কোনো খালি Cut Slot নেই';return;}$('captureYouTubeFrame').style.display='block';$('captureYouTubeFrame').disabled=false;clipSlotLength=clipSlot.end-clipSlot.t;clipStartTime=0;clipEndTime=clipSlotLength;clipZoomFactor=1;sourcePlayer.pauseVideo();syncClip(false);$('videoStatus').textContent=`খালি Cut Slot: ${clipSlot.t.toFixed(3)}s – ${clipSlot.end.toFixed(3)}s`;sourceObservedTime=sourcePlayer.getCurrentTime();sourcePlaybackTimer=setInterval(()=>{if(!sourcePlayer||clipLocked)return;const state=sourcePlayer.getPlayerState(),t=sourcePlayer.getCurrentTime();if(state===1){sourceObservedTime=t;if(!clipPointerActive){clipStartTime=Math.max(0,Math.min(Math.max(0,sourceDuration-clipSlotLength),t));clipEndTime=clipStartTime+clipSlotLength;renderClipControls();positionConfirmAtPin();}}else if(state===2&&!clipPointerActive&&Date.now()>clipSeekHoldUntil&&Math.abs(t-sourceObservedTime)>0.08){sourceObservedTime=t;clipStartTime=Math.max(0,Math.min(Math.max(0,sourceDuration-clipSlotLength),t));clipEndTime=clipStartTime+clipSlotLength;keepClipTimeVisible(clipStartTime);syncClip(false);positionConfirmAtPin();}},80);}else if(++tries>80){clearInterval(sourceTimer);$('videoStatus').textContent='ভিডিওর দৈর্ঘ্য পাওয়া যায়নি।';}},250);},onError:()=>{if(generation===sourceGeneration){clearInterval(sourceTimer);$('videoStatus').textContent='YouTube preview unavailable or embedding disabled.';}}}});}catch(e){if(generation===sourceGeneration)$('videoStatus').textContent=e.message;}}
+async function loadSource(){
+ const generation=++sourceGeneration;
+ clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceDuration=0;videoDraft=null;sourceKind='youtube';sourceMediaUrl='';
+ resetClipEditor();
+ if(sourcePlayer){sourcePlayer.destroy();sourcePlayer=null;}
+ sourceVideoElement=null;
+ $('sourcePreview').replaceChildren();$('videoStatus').textContent='ভিডিও লোড হচ্ছে...';
+ $('captureYouTubeFrame').style.display='none';$('captureYouTubeFrame').disabled=true;
+ try{
+  const draft=parseVideo($('videoLink').value);
+  videoDraft=draft;sourceKind=draft.provider;document.body.classList.add('source-selecting');
+  if(draft.provider==='facebook'){
+   $('videoStatus').textContent='Facebook ভিডিও প্রস্তুত হচ্ছে...';
+   const response=await fetch(API_BASE+'/source',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:draft.url})});
+   const data=await response.json();
+   if(!response.ok)throw Error(data.error||'Facebook ভিডিও লোড করা যায়নি।');
+   if(generation!==sourceGeneration)return;
+   sourceMediaUrl=new URL(data.url,API_BASE).href;
+   const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='auto';video.src=sourceMediaUrl;
+   video.style.cssText='display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;background:#000';
+   $('sourcePreview').replaceChildren(video);sourceVideoElement=video;
+   await new Promise((resolve,reject)=>{if(video.readyState>=1){resolve();return;}video.addEventListener('loadedmetadata',resolve,{once:true});video.addEventListener('error',()=>reject(Error('Downloaded Facebook preview could not be opened.')), {once:true});});
+   if(generation!==sourceGeneration)return;
+   sourcePlayer=makeLocalSourcePlayer(video,data.title||'Facebook video');
+   sourceDuration=Number(data.duration)||Number(video.duration)||0;
+   $('captureYouTubeFrame').style.display='block';$('captureYouTubeFrame').disabled=false;
+   activateSourceTimeline(sourceDuration,generation);
+   return;
+  }
+  await ytReady;if(generation!==sourceGeneration)return;
+  const host=document.createElement('div');$('sourcePreview').append(host);
+  sourcePlayer=new YT.Player(host,{width:'100%',height:'100%',videoId:draft.id,playerVars:{playsinline:1,origin:location.origin,autoplay:0,controls:1,disablekb:0,fs:0,modestbranding:1,rel:0,iv_load_policy:3},events:{onReady:()=>{
+   if(generation!==sourceGeneration)return;let tries=0;
+   sourceTimer=setInterval(()=>{
+    if(generation!==sourceGeneration)return;
+    const d=sourcePlayer.getDuration();
+    if(d>0){clearInterval(sourceTimer);$('captureYouTubeFrame').style.display='block';$('captureYouTubeFrame').disabled=false;activateSourceTimeline(d,generation);}
+    else if(++tries>80){clearInterval(sourceTimer);$('videoStatus').textContent='ভিডিওর দৈর্ঘ্য পাওয়া যায়নি।';}
+   },250);
+  },onError:()=>{if(generation===sourceGeneration){clearInterval(sourceTimer);$('videoStatus').textContent='YouTube preview unavailable or embedding disabled.';}}}});
+ }catch(e){if(generation===sourceGeneration)$('videoStatus').textContent=e.message||'ভিডিও লোড করা যায়নি।';}
+}
 $('videoLink').addEventListener('input',()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceDuration=0;resetClipEditor();sourceDebounce=setTimeout(loadSource,450);});
 $('videoLink').addEventListener('paste',()=>{clearTimeout(sourceDebounce);setTimeout(()=>{sourceDuration=0;loadSource();},80);});
 $('confirmVideo').onclick=()=>{if(!sourceDuration||!clipSlot||importing)return;clipLocked=true;clipEndTime=clipStartTime+clipSlotLength;sourcePlayer?.pauseVideo();syncClip(false);$('videoStatus').textContent='Start locked. End marker বামে সরিয়ে ক্লিপ ছোট করুন, তারপর ইমপোর্ট চাপুন।';};
-$('closeVideo').onclick=()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceGeneration++;if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('captureYouTubeFrame').style.display='none';$('captureYouTubeFrame').disabled=true;$('videoStatus').textContent='';$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');};
-$('importVideo').onclick=async()=>{if(restoringProject||importing||!clipLocked||!clipSlot)return;const status=$('videoStatus');try{const draft=parseVideo($('videoLink').value);if(!videoDraft||videoDraft.id!==draft.id||!sourceDuration)throw Error('ভিডিও আবার লোড করুন');const start=clipStartTime,end=clipEndTime;if(!(end>start)||end-start>clipSlotLength+.0001)throw Error('Invalid clip range');const slot=clipSlot.t,index=videoBounds().indexOf(slot);if(index<0||slotHasFootage(slot))throw Error('নির্বাচিত Cut Slot আর খালি নেই');if(!confirm('নির্বাচিত ভিডিও অংশটি ডাউনলোড করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;importing=true;$('importVideo').disabled=true;stopPlayback();status.textContent='ভিডিও ডাউনলোড হচ্ছে...';const res=await fetch(API_BASE+'/clip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'https://www.youtube.com/watch?v='+draft.id,start,end})});const data=await res.json();if(!res.ok)throw Error(data.error||'Import failed');if(!data.url)throw Error('Server did not return a video URL');const footageURL=new URL(data.url,API_BASE).href;if(videoBounds().indexOf(slot)<0||slotHasFootage(slot))throw Error('Cut Slot changed during download');const sourceTitle=sourcePlayer?.getVideoData?.()?.title||`YouTube video ${draft.id}`;videoClips.push({provider:'local',url:footageURL,start,end,slot,zoom:1,offset:0,sourceUrl:`https://www.youtube.com/watch?v=${draft.id}`,sourceId:draft.id,sourceTitle});rememberYouTubeVideo(draft,sourceTitle);dropPreview=null;render();setPlayhead(slot);saveProject();scheduleBackgroundAudioSync();status.textContent='Footage added to Cut Slot';clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');}catch(e){status.textContent=e instanceof TypeError?'Python Server সংযোগ পাওয়া যায়নি। Start.bat চালু করুন।':e.message;}finally{importing=false;$('importVideo').disabled=!clipLocked;}};
+$('closeVideo').onclick=()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceGeneration++;if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceVideoElement=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('captureYouTubeFrame').style.display='none';$('captureYouTubeFrame').disabled=true;$('videoStatus').textContent='';$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');};
+$('importVideo').onclick=async()=>{if(restoringProject||importing||!clipLocked||!clipSlot)return;const status=$('videoStatus');try{const draft=parseVideo($('videoLink').value);if(!videoDraft||sourceUrlForDraft(videoDraft)!==sourceUrlForDraft(draft)||!sourceDuration)throw Error('ভিডিও আবার লোড করুন');const start=clipStartTime,end=clipEndTime;if(!(end>start)||end-start>clipSlotLength+.0001)throw Error('Invalid clip range');const slot=clipSlot.t,index=videoBounds().indexOf(slot);if(index<0||slotHasFootage(slot))throw Error('নির্বাচিত Cut Slot আর খালি নেই');if(!confirm('নির্বাচিত ভিডিও অংশটি ডাউনলোড করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;importing=true;$('importVideo').disabled=true;stopPlayback();status.textContent='ভিডিও ডাউনলোড হচ্ছে...';const res=await fetch(API_BASE+'/clip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:sourceUrlForDraft(draft),start,end})});const data=await res.json();if(!res.ok)throw Error(data.error||'Import failed');if(!data.url)throw Error('Server did not return a video URL');const footageURL=new URL(data.url,API_BASE).href;if(videoBounds().indexOf(slot)<0||slotHasFootage(slot))throw Error('Cut Slot changed during download');const sourceTitle=sourcePlayer?.getVideoData?.()?.title||`YouTube video ${draft.id}`;videoClips.push({provider:'local',url:footageURL,start,end,slot,zoom:1,offset:0,sourceUrl:sourceUrlForDraft(draft),sourceId:draft.id||null,sourceTitle,sourceProvider:draft.provider});if(draft.provider==='youtube')rememberYouTubeVideo(draft,sourceTitle);dropPreview=null;render();setPlayhead(slot);saveProject();scheduleBackgroundAudioSync();status.textContent=`${draft.provider==='facebook'?'Facebook':'YouTube'} footage added to Cut Slot`;clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceVideoElement=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');}catch(e){status.textContent=e instanceof TypeError?'Python Server সংযোগ পাওয়া যায়নি। Start.bat চালু করুন।':e.message;}finally{importing=false;$('importVideo').disabled=!clipLocked;}};
 function paintYTImageFromFB(item,imageIndex,sortedCuts){
  // YT portrait-source layout: keep the FB foreground composition unchanged,
  // scale that complete 1080x1350 layer to 864x1080, and extend a blurred
