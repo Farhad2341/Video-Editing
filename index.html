@@ -779,7 +779,19 @@ function updateVideo(){
    ctx.arcTo(fgX+fgW,fgY+fgH,fgX,fgY+fgH,radius);
    ctx.arcTo(fgX,fgY+fgH,fgX,fgY,radius);
    ctx.arcTo(fgX,fgY,fgX+fgW,fgY,radius);ctx.closePath();ctx.clip();
-   ctx.drawImage(fbFrame,fgX,fgY,fgW,fgH);ctx.restore();
+   ctx.drawImage(fbFrame,fgX,fgY,fgW,fgH);
+   // Apply the same gold color overlay to the centered short-video card,
+   // then place the uploaded texture above that color treatment.
+   ctx.save();ctx.globalCompositeOperation='multiply';ctx.globalAlpha=1;
+   ctx.fillStyle='#FFD700';ctx.fillRect(fgX,fgY,fgW,fgH);ctx.restore();
+   if(overlayImage&&overlayImage.naturalWidth){
+    const ow=overlayImage.naturalWidth,oh=overlayImage.naturalHeight;
+    const os=Math.max(fgW/ow,fgH/oh);
+    const tw=ow*os,th=oh*os;
+    ctx.save();ctx.globalCompositeOperation='source-over';ctx.globalAlpha=overlayOpacity;
+    ctx.drawImage(overlayImage,fgX+(fgW-tw)/2,fgY+(fgH-th)/2,tw,th);ctx.restore();
+   }
+   ctx.restore();
    const stroke=Math.max(1,4*(fgH/1350));
    ctx.save();ctx.lineWidth=stroke;ctx.strokeStyle='#ffffff';ctx.beginPath();
    ctx.moveTo(fgX+radius,fgY);ctx.arcTo(fgX+fgW,fgY,fgX+fgW,fgY+fgH,radius);
