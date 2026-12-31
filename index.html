@@ -305,6 +305,8 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 #textTrack .track-label{z-index:6}
 .marker{pointer-events:none!important}
 .text-editor-controls{display:flex;align-items:center;justify-content:flex-start;gap:8px;flex:0 0 auto}
+.text-speed-control{display:flex;align-items:center;gap:6px;color:#aeb7c3;font-size:10px;white-space:nowrap}
+#textCharInterval{width:64px;min-width:64px;padding:4px 5px;text-align:center}
 .text-editor-controls button[aria-pressed="true"]{background:#54718f!important;border-color:#87a6c9!important;color:#fff!important}
 #textInputArea{display:block;flex:1 1 auto;width:100%;min-height:130px;resize:vertical;padding:10px;line-height:1.55;white-space:pre-wrap}
 @media(max-width:650px){#textEditorPanel{min-height:220px}}
@@ -335,7 +337,7 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
  <div class="top">
   <div class="video-import video-panel" id="videoPanel"><strong>Video Clip Import</strong><div class="video-import"><input id="videoLink" placeholder="YouTube বা Facebook লিংক পেস্ট করুন"><div id="videoHistory" aria-label="Previously used YouTube videos"></div><div id="sourcePreview" style="position:relative;width:100%;aspect-ratio:16/9;background:#000"><button id="captureYouTubeFrame" type="button" class="secondary" disabled>Capture Frame (PNG)</button></div><button id="confirmVideo" class="confirm-compact" disabled>Confirm Selection</button><div id="clipEditor" class="clip-editor"><div id="clipRuler" class="clip-ruler"></div><div id="clipTrack" class="clip-track"><div id="clipSelectedRange"></div><input id="clipStart" type="range" min="0" max="0" step="0.001" value="0" aria-label="Start pin"><input id="clipEnd" type="range" min="0" max="0" step="0.001" value="0" aria-label="End pin"></div></div><button id="importVideo" class="secondary" style="display:none" disabled>ইমপোর্ট</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div>
    <section id="textEditorPanel" aria-label="Text layer editor">
-    <div class="text-editor-controls"><button id="textInputTab" type="button" aria-pressed="true">Text Input</button></div>
+    <div class="text-editor-controls"><button id="textInputTab" type="button" aria-pressed="true">Text Input</button><label class="text-speed-control" for="textCharInterval">Character interval <input id="textCharInterval" type="number" min="1" max="1000" step="5" value="50"> ms</label></div>
     <textarea id="textInputArea" placeholder="এখানে লেখা পেস্ট করুন..."></textarea>
    </section></div>
    <div class="v-resizer" id="videoResizer" title="ডানে-বামে টেনে Video Clip Import-এর প্রস্থ পরিবর্তন করুন"></div>
@@ -1465,65 +1467,136 @@ function applyBlurRegions(){
  if(blurPreviewRect){const r=blurPreviewRect,px=mediaRect.x+r.x*mediaRect.w,py=mediaRect.y+r.y*mediaRect.h,pw=r.w*mediaRect.w,ph=r.h*mediaRect.h;ctx.save();if(roundedImage){traceMediaRoundRect(mediaRect,radius);ctx.clip();}ctx.strokeStyle='#ffffff';ctx.lineWidth=Math.max(2,stage.width/700);ctx.setLineDash([10,7]);ctx.strokeRect(px,py,pw,ph);ctx.restore();}
 }
 function stageCtxSave(){ctx.save();}
+// Text animation defaults. Character interval is adjustable in the Text editor.
+const TEXT_FADE_DURATION_MS=175;
+const TEXT_FONT_SIZE=72;
+const TEXT_VERTICAL_POSITION=.77;
+const TEXT_LINE_SPACING=1.50;
+const TEXT_BACKGROUND_OPACITY=.76;
+const TEXT_WHITE='#FFFFFF';
+const TEXT_YELLOW='#FFE047';
+const textSegmenter=typeof Intl!=='undefined'&&Intl.Segmenter
+ ?new Intl.Segmenter('bn',{granularity:'grapheme'}):null;
+function splitTextGraphemes(value){
+ const text=String(value??'');
+ if(textSegmenter)return [...textSegmenter.segment(text)].map(part=>part.segment);
+ return Array.from(text);
+}
+function getTextCharInterval(){
+ const input=$('textCharInterval');
+ const value=Number(input?.value);
+ return Number.isFinite(value)?Math.max(1,Math.min(1000,value)):50;
+}
+function smoothEaseInOut(value){
+ const t=Math.max(0,Math.min(1,value));
+ return t*t*(3-2*t);
+}
 function paintTextLayer(){
  const sorted=[...cuts].filter(x=>x>0&&x<duration).sort((a,b)=>a-b);let index=0;
  for(const cut of sorted){if(currentTime>=cut)index++;else break;}
  const slot=index===0?0:sorted[index-1];
  const box=textBoxAtSlot(slot);if(!box||!box.text?.trim())return;
- const sourceLines=box.text.replace(/\r/g,'').split('\n');
- const maxWidth=stage.width*.86,fontSize=Math.max(24,Math.round(stage.width*.052)),lineHeight=fontSize*1.28;
- ctx.save();ctx.font=`600 ${fontSize}px Kalpurush, 'Noto Sans Bengali', sans-serif`;ctx.textAlign='left';ctx.textBaseline='middle';
- const wrapped=[];
- for(const raw of sourceLines){
-  if(!raw.trim()){wrapped.push([]);continue;}
-  let words=raw.trim().split(/\s+/),lineWords=[],line='';
-  for(const word of words){
-   const test=line?line+' '+word:word;
-   if(line&&ctx.measureText(test).width>maxWidth){wrapped.push(lineWords);lineWords=[word];line=word;}
-   else{lineWords.push(word);line=test;}
-  }
-  if(lineWords.length)wrapped.push(lineWords);
+ const rawText=box.text.replace(/\r/g,'');
+ const paragraphs=rawText.split('\n');
+ const maxWidth=stage.width*.86,fontSize=TEXT_FONT_SIZE;
+ const lineHeight=fontSize*TEXT_LINE_SPACING,padX=fontSize*.25,padY=fontSize*.13,radius=fontSize*.12;
+ const charInterval=getTextCharInterval(),elapsedMs=Math.max(0,(currentTime-slot)*1000);
+ ctx.save();ctx.font=`600 ${fontSize}px Kalpurush, 'Noto Sans Bengali', sans-serif`;
+ ctx.textAlign='left';ctx.textBaseline='middle';
+ const graphemes=splitTextGraphemes(rawText),totalCount=graphemes.length;
+ if(!totalCount){ctx.restore();return;}
+ // Prefer a whitespace boundary nearest the midpoint of all grapheme clusters.
+ const midpoint=totalCount/2,spaces=[];
+ graphemes.forEach((g,i)=>{if(/^\s+$/.test(g)&&g!=='\n')spaces.push(i);});
+ let colorBoundary=Math.ceil(midpoint);
+ if(spaces.length){
+  colorBoundary=spaces.reduce((best,at)=>Math.abs(at-midpoint)<Math.abs(best-midpoint)?at:best,spaces[0])+1;
  }
- const visible=wrapped.slice(-Math.max(1,Math.floor(stage.height*.30/lineHeight)));
- const nonEmpty=visible.filter(words=>words.length);
+ const lines=[];let globalIndex=0;
+ for(let pi=0;pi<paragraphs.length;pi++){
+  const paragraph=paragraphs[pi];
+  if(!paragraph.trim()){
+   lines.push({entries:[]});
+  }else{
+   const words=paragraph.trim().split(/\s+/);let lineEntries=[];
+   for(let wi=0;wi<words.length;wi++){
+    const wordClusters=splitTextGraphemes(words[wi]);
+    const spaceEntry=wi>0?{g:' ',index:globalIndex++}:null;
+    const wordEntries=wordClusters.map(g=>({g,index:globalIndex++}));
+    const candidate=lineEntries.concat(spaceEntry?[spaceEntry]:[],wordEntries);
+    if(lineEntries.length&&ctx.measureText(candidate.map(x=>x.g).join('')).width>maxWidth){
+     lines.push({entries:lineEntries});lineEntries=[];
+    }
+    if(!lineEntries.length&&ctx.measureText(words[wi]).width>maxWidth){
+     let chunk=[],chunkText='';
+     for(const entry of wordEntries){
+      if(chunk.length&&ctx.measureText(chunkText+entry.g).width>maxWidth){lines.push({entries:chunk});chunk=[];chunkText='';}
+      chunk.push(entry);chunkText+=entry.g;
+     }
+     lineEntries=chunk;
+    }else{
+     if(spaceEntry&&lineEntries.length)lineEntries.push(spaceEntry);
+     lineEntries.push(...wordEntries);
+    }
+   }
+   if(lineEntries.length)lines.push({entries:lineEntries});
+  }
+  if(pi<paragraphs.length-1)globalIndex++;
+ }
+ // Reduce a one-word final line when moving the previous line's last word fits.
+ if(lines.length>1){
+  const last=lines[lines.length-1],prev=lines[lines.length-2];
+  const lastWords=last.entries.map(x=>x.g).join('').trim().split(/\s+/).filter(Boolean);
+  const prevWords=prev.entries.map(x=>x.g).join('').trim().split(/\s+/).filter(Boolean);
+  if(lastWords.length===1&&prevWords.length>=3){
+   let splitAt=-1;
+   for(let i=prev.entries.length-1;i>=0;i--){if(/^\s+$/.test(prev.entries[i].g)){splitAt=i;break;}}
+   if(splitAt>0){
+    const moved=prev.entries.slice(splitAt+1),remaining=prev.entries.slice(0,splitAt);
+    const combined=moved.concat([{g:' ',index:(moved[moved.length-1]?.index??0)+.5}],last.entries);
+    if(ctx.measureText(combined.map(x=>x.g).join('')).width<=maxWidth){prev.entries=remaining;last.entries=combined;}
+   }
+  }
+ }
+ const nonEmpty=lines.filter(line=>line.entries.length);
  if(!nonEmpty.length){ctx.restore();return;}
- const blockHeight=visible.length*lineHeight,pad=fontSize*.42,gap=fontSize*.12;
- // Keep the caption in its established lower-canvas position; animate opacity only.
- const finalBottom=stage.height*.88;
- const firstTime= Math.max(0,currentTime-slot),fadeDuration=.55;
- const fadeProgress=Math.max(0,Math.min(1,firstTime/fadeDuration));
- const fadeAlpha=1-Math.pow(1-fadeProgress,3);
- const centerY=finalBottom-blockHeight/2;
- const radius=fontSize*.22;
- const lineData=[];
- visible.forEach((words,i)=>{
-  if(!words.length){lineData.push(null);return;}
-  const fullText=words.join(' '),fullWidth=ctx.measureText(fullText).width;
-  const highlightedCount=Math.max(1,Math.ceil(words.length/2));
-  const highlightedText=words.slice(0,highlightedCount).join(' ');
-  const highlightedWidth=ctx.measureText(highlightedText).width;
-  lineData.push({words,fullText,fullWidth,highlightedWidth,x:(stage.width-fullWidth)/2,y:centerY-blockHeight/2+(i+.5)*lineHeight});
+ const maxLines=Math.max(1,Math.floor(stage.height*.55/lineHeight));
+ const displayLines=nonEmpty.slice(-maxLines),blockHeight=displayLines.length*lineHeight;
+ const anchorY=stage.height*TEXT_VERTICAL_POSITION;
+ const firstY=anchorY-blockHeight/2+lineHeight/2;
+ const lineData=displayLines.map((line,i)=>{
+  const text=line.entries.map(x=>x.g).join(''),width=ctx.measureText(text).width;
+  return {entries:line.entries,text,width,x:(stage.width-width)/2,y:firstY+i*lineHeight};
  });
- const maxLineWidth=Math.max(0,...lineData.filter(Boolean).map(d=>d.fullWidth));
- const lineBoxHeight=lineHeight*.82;
- ctx.globalAlpha=fadeAlpha;
- // Draw an independent background capsule for every line; never join adjacent lines.
- lineData.forEach(d=>{
-  if(!d)return;
-  const left=d.x-pad,top=d.y-lineBoxHeight/2;
-  ctx.fillStyle='rgba(0,0,0,.48)';
-  ctx.beginPath();ctx.roundRect(left,top,d.fullWidth+pad*2,lineBoxHeight,radius);ctx.fill();
-  // The first half of the words on each line receives its own yellow highlight.
-  const yellowW=Math.min(d.fullWidth,d.highlightedWidth+fontSize*.16);
-  if(yellowW>0){
-   ctx.fillStyle='#f2c94c';
-   ctx.beginPath();ctx.roundRect(left,top,Math.min(d.fullWidth+pad*2,yellowW+pad*1.35),lineBoxHeight,radius);ctx.fill();
+ // Each full-size line background fades in with that line's first grapheme.
+ lineData.forEach(line=>{
+  const lineStartMs=(line.entries[0]?.index??0)*charInterval;
+  const alpha=TEXT_BACKGROUND_OPACITY*smoothEaseInOut((elapsedMs-lineStartMs)/TEXT_FADE_DURATION_MS);
+  if(alpha<=0)return;
+  const boxHeight=fontSize+padY*2;
+  ctx.save();ctx.globalAlpha=alpha;ctx.fillStyle='#000000';
+  ctx.beginPath();ctx.roundRect(line.x-padX,line.y-boxHeight/2,line.width+padX*2,boxHeight,radius);ctx.fill();ctx.restore();
+ });
+ // Draw grapheme clusters separately; combining marks and conjuncts stay grouped.
+ lineData.forEach(line=>{
+  let cursorX=line.x,prefix='';
+  for(const entry of line.entries){
+   const cluster=entry.g;
+   const clusterWidth=ctx.measureText(prefix+cluster).width-ctx.measureText(prefix).width;
+   const alpha=smoothEaseInOut((elapsedMs-entry.index*charInterval)/TEXT_FADE_DURATION_MS);
+   if(alpha>0&&!/^\s+$/.test(cluster)){
+    ctx.save();ctx.globalAlpha=alpha;
+    ctx.fillStyle=entry.index<colorBoundary?TEXT_WHITE:TEXT_YELLOW;
+    ctx.shadowColor='rgba(0,0,0,.35)';ctx.shadowBlur=fontSize*.06;
+    ctx.fillText(cluster,cursorX,line.y);ctx.restore();
+   }
+   cursorX+=clusterWidth;prefix+=cluster;
   }
  });
- ctx.fillStyle='#fff';ctx.shadowColor='rgba(0,0,0,.65)';ctx.shadowBlur=fontSize*.12;ctx.shadowOffsetY=fontSize*.035;
- lineData.forEach(d=>{if(d)ctx.fillText(d.fullText,d.x,d.y);});
  ctx.restore();
 }
+$('textCharInterval')?.addEventListener('change',()=>paint());
+$('textCharInterval')?.addEventListener('input',()=>paint());
 function paint(){paintBase();applyBlurRegions();paintTextLayer();}
 preview.addEventListener('pointerdown',e=>{
  if(!blurMode||e.button!==0)return;const r=stage.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
