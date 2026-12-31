@@ -14,7 +14,7 @@ canvas#stage{height:100%;max-width:100%;aspect-ratio:4/5;background:#050805;bord
 .v-resizer{width:8px;flex:0 0 8px;cursor:col-resize;position:relative;user-select:none;background:#23352a;margin:0 4px;border-radius:4px}.v-resizer:hover,.v-resizer.active{background:#65d681}.h-resizer{height:9px;flex:0 0 9px;cursor:row-resize;display:flex;align-items:center;justify-content:center;user-select:none}.h-resizer:after{content:"";width:48px;height:3px;border-radius:3px;background:#385241}.h-resizer:hover:after,.h-resizer.active:after{background:#65d681;width:72px}.drop{flex:1;min-height:130px;border:2px dashed #52765d;border-radius:12px;background:#17231c;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px;cursor:pointer}
 .drop strong{font-size:15px;color:#a7efb8}.drop small{color:#aab9ad;margin-top:8px;overflow-wrap:anywhere}
 .drop.over{background:#203b29;border-color:#8af2a4}
-.timeline{height:320px;flex:0 0 var(--timeline-h,390px);background:#17231c;border:1px solid #304638;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.timeline{height:100%;flex:0 0 var(--timeline-h,390px);background:#17231c;border:1px solid #304638;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
 .timeline-head{display:flex;align-items:center;justify-content:flex-start;gap:10px}
 .time-display{background:#0c130e;border:1px solid #385442;color:#a7efb8;border-radius:7px;padding:8px 12px;font: bold 14px monospace;min-width:112px;text-align:center;letter-spacing:.4px}
 button{background:#77df91;color:#102016;border:0;border-radius:7px;padding:9px 13px;font-weight:700;cursor:pointer}.secondary{background:#304638;color:#edf5ee}
@@ -268,6 +268,7 @@ body.source-selecting #clipEditor{min-height:58px!important}
 #backgroundAudioToggle{white-space:nowrap}#backgroundAudioStatus{font-size:10px;color:#929aa6;white-space:nowrap}
 </style>
 
+<style>
 /* Saved YouTube source history: medium visual cards, no raw URLs. */
 #videoHistory{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:250px;overflow:auto;padding:2px 1px 6px;scrollbar-width:thin}
 .video-history-card{min-width:0;display:flex;flex-direction:column;gap:5px;padding:5px;background:#1a1e24;border:1px solid #343c47;border-radius:5px;cursor:pointer;text-align:left;color:#dce3ec}
@@ -276,6 +277,7 @@ body.source-selecting #clipEditor{min-height:58px!important}
 .video-history-card span{font-size:10px;line-height:1.35;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #videoHistory:empty{display:none}
 @media(max-width:700px){#videoHistory{grid-template-columns:repeat(2,minmax(0,1fr));max-height:210px}}
+</style>
 
 </head>
 <body>
@@ -1334,4 +1336,8 @@ body:not(.source-selecting) #videoLink{display:block!important;width:100%!import
 #backgroundAudioStatus {
   display: none !important;
 }
+</style>
+<style>
+/* Keep the expanded timeline fitted to its grid row. */
+.timeline{min-height:0!important;height:100%!important}
 </style>
