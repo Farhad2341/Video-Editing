@@ -314,6 +314,21 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 @media(max-width:650px){#textEditorPanel{min-height:220px}}
 </style>
 
+
+<style>
+/* Keep the left editor column within the upper workspace, ending level with the timeline top. */
+@media (min-width:651px){
+  #videoPanel{grid-row:1!important;min-height:0!important;height:100%!important;overflow:hidden!important}
+  #videoPanel>.video-import{flex:0 0 auto!important;min-height:0!important}
+  #textEditorPanel{flex:1 1 0!important;min-height:0!important;height:auto!important;max-height:100%!important}
+  #textEditorPanel.open{min-height:0!important}
+}
+@media (max-width:650px){
+  #videoPanel{grid-row:auto!important;height:auto!important;overflow:visible!important}
+  #textEditorPanel.open{min-height:220px!important}
+}
+</style>
+
 </head>
 <body>
 <div class="app">
