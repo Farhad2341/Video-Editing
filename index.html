@@ -323,7 +323,12 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
   #videoPanel{grid-row:1 / 3!important;position:relative!important;align-self:stretch!important;min-height:0!important;height:100%!important;overflow:visible!important}
   #videoPanel>.video-import{flex:0 0 auto!important;min-height:0!important}
   #textEditorPanel{position:absolute!important;left:9px!important;right:9px!important;top:calc(100% - var(--timeline-h,390px) - 8px)!important;bottom:0!important;width:auto!important;height:auto!important;max-height:none!important;min-height:0!important;margin:0!important;z-index:12!important}
-  #footageBox{position:absolute!important;left:9px!important;right:9px!important;top:0!important;bottom:calc(var(--timeline-h,390px) + 8px)!important;min-height:0!important;display:flex!important;align-items:center!important;justify-content:center!important;background:#202328!important;border:1px solid #3b424c!important;border-radius:5px!important;color:#aeb7c3!important;font-size:12px!important;letter-spacing:.3px!important;z-index:11!important}
+  #footageBox{position:absolute!important;left:9px!important;right:9px!important;top:0!important;bottom:calc(var(--timeline-h,390px) + 8px)!important;min-height:0!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:7px!important;padding:9px!important;overflow:auto!important;background:#202328!important;border:1px solid #3b424c!important;border-radius:5px!important;color:#aeb7c3!important;font-size:12px!important;letter-spacing:.3px!important;z-index:11!important}
+#footageBox .footage-heading{font-weight:700;color:#d8e1eb;flex:0 0 auto}
+#footageBox .footage-list{display:flex;flex-wrap:wrap;align-content:flex-start;gap:7px;min-height:0}
+#footageBox .footage-item{display:flex;flex-direction:column;gap:3px;min-width:125px;max-width:190px;padding:7px 9px;border:1px solid #526170;border-radius:6px;background:#29323d;color:#e7edf5;text-align:left;font-size:11px;letter-spacing:0;cursor:pointer}
+#footageBox .footage-item:hover{border-color:#82d99b;background:#314638}
+#footageBox .footage-item small{color:#aebdca;font-size:10px}
 }
 @media (max-width:650px){
   #videoPanel{grid-row:auto!important;position:static!important;height:auto!important;overflow:visible!important}
@@ -359,7 +364,7 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 <div class="app">
  <div class="top">
   <div class="video-import video-panel" id="videoPanel"><div class="video-import" style="display:none!important" aria-hidden="true"><input id="videoLink" placeholder="YouTube বা Facebook লিংক পেস্ট করুন"><div id="videoHistory" aria-label="Previously used YouTube videos"></div><div id="sourcePreview" style="position:relative;width:100%;aspect-ratio:16/9;background:#000"><button id="captureYouTubeFrame" type="button" class="secondary" disabled>Capture Frame (PNG)</button></div><button id="confirmVideo" class="confirm-compact" disabled>Confirm Selection</button><div id="clipEditor" class="clip-editor"><div id="clipRuler" class="clip-ruler"></div><div id="clipTrack" class="clip-track"><div id="clipSelectedRange"></div><input id="clipStart" type="range" min="0" max="0" step="0.001" value="0" aria-label="Start pin"><input id="clipEnd" type="range" min="0" max="0" step="0.001" value="0" aria-label="End pin"></div></div><button id="importVideo" class="secondary" style="display:none" disabled>ইমপোর্ট</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div>
-   <section id="footageBox" aria-label="Footage box">Footage box</section>
+   <section id="footageBox" aria-label="Footage box"><div class="footage-heading">Footage box</div><div class="footage-list" id="footageList"><span class="footage-empty">এখনো কোনো ফুটেজ যোগ হয়নি</span></div></section>
    <section id="textEditorPanel" aria-label="Text layer editor">
     <div class="text-editor-controls"><button id="textInputTab" type="button" aria-pressed="true">Text Input</button><button id="scriptTab" type="button" aria-pressed="false">Script</button></div>
     <div id="textInputPane"><textarea id="textInputArea" placeholder="এখানে লেখা পেস্ট করুন..."></textarea></div>
@@ -786,6 +791,47 @@ scriptConfirm.addEventListener('click',()=>{
 
 // One shared logical footage layer per cut slot; FB/YT captures are media variants.
 function slotHasFootage(slot){return videoClips.some(v=>v.slot===slot)||images.some(im=>im.slot===slot);}
+function renderFootageBox(){
+ const list=$('footageList');if(!list)return;list.replaceChildren();
+ if(!videoClips.length){const empty=document.createElement('span');empty.className='footage-empty';empty.textContent='এখনো কোনো ফুটেজ যোগ হয়নি';list.append(empty);return;}
+ videoClips.forEach((v,index)=>{
+  const item=document.createElement('button');item.type='button';item.className='footage-item';
+  const title=document.createElement('span');title.textContent=String(v.sourceTitle||v.fileName||v.name||`Footage ${index+1}`);title.title=title.textContent;
+  const meta=document.createElement('small');meta.textContent=`${String(v.sourceProvider||'local').toUpperCase()} · ${videoSourceDuration(v).toFixed(1)}s · ${Number(v.slot).toFixed(2)}s`;
+  item.append(title,meta);item.addEventListener('click',()=>{selectedLayer={item:v,kind:'video'};selectedTextLayer=null;setPlayhead(v.slot);render();});list.append(item);
+ });
+}
+function addImportedFootage(item){
+ const url=new URL(item.url,API_BASE).href;
+ if(videoClips.some(v=>v.url===url))return false;
+ const clipDuration=Math.max(.05,Number(item.duration)||Number(item.sourceEnd)-Number(item.sourceStart)||1);
+ const bounds=videoBounds();
+ const occupiedEnd=videoClips.reduce((end,v)=>Math.max(end,Number(v.slot)+videoTimelineDuration(v)),0);
+ // Use the next empty cut slot after existing footage if it can hold the clip.
+ let slot=null;
+ for(let i=0;i<bounds.length-1;i++){
+  const a=bounds[i],b=bounds[i+1];
+  if(a+0.001<occupiedEnd||slotHasFootage(a))continue;
+  if(b-a>=clipDuration-0.03){slot=a;break;}
+ }
+ // If there is no suitable empty slot, create the next cut point at the end
+ // of the last imported clip and extend the timeline to fit this footage.
+ if(slot===null){
+  slot=Math.max(0,occupiedEnd);
+  if(slot>0&&!cuts.some(x=>Math.abs(x-slot)<0.001))cuts.push(slot);
+  const end=slot+clipDuration;
+  if(end>duration)duration=end;
+  if(end<duration-0.001&&!cuts.some(x=>Math.abs(x-end)<0.001))cuts.push(end);
+ }
+ cuts=[...new Set(cuts.filter(x=>Number.isFinite(x)&&x>0&&x<duration).map(x=>Number(x.toFixed(3))))].sort((a,b)=>a-b);
+ const sourceStart=Number(item.sourceStart)||0;
+ const sourceEnd=Number(item.sourceEnd)||sourceStart+clipDuration;
+ const clip={provider:'local',url,start:0,end:clipDuration,slot,zoom:1,offset:0,timelineDuration:clipDuration,sourceUrl:item.sourceUrl||'',sourceId:null,sourceTitle:String(item.name||'Imported footage').slice(0,200),sourceProvider:item.sourceProvider||'local',originalSourceStart:sourceStart,originalSourceEnd:sourceEnd};
+ videoClips.push(clip);
+ renderFootageBox();render();setPlayhead(slot);saveProject();scheduleBackgroundAudioSync();
+ $('videoStatus').textContent=`${clip.sourceTitle} · Footage box-এ যোগ হয়েছে এবং ${slot.toFixed(2)}s Cut Point-এ বসেছে।`;
+ return true;
+}
 function imageAtSlot(i,format=canvasFormat){
  const b=videoBounds();if(i<0||i>=b.length-1||videoClips.some(v=>v.slot===b[i]))return undefined;
  const slot=b[i],variants=images.filter(im=>im.slot===slot);
@@ -2101,7 +2147,7 @@ async function applyProjectState(snapshot){
   else $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';
   for(const rec of snapshot.images||[]){if(!rec.file)continue;addImages([rec.file],false,rec);const item=images[images.length-1];if(item){item.manual=rec.manual;item.canvasStates=rec.canvasStates?JSON.parse(JSON.stringify(rec.canvasStates)):item.canvasStates;item.focus=rec.focus||item.focus;item.transparentCanvas=!!rec.transparentCanvas;item.blurRects=rec.blurRects||[];}}
   if((snapshot.images||[]).some(r=>!('slot' in r)))assignPendingImages();
-  selectedLayer=null;selectedTextLayer=null;dropPreview=null;updateImageCount();renderVideoHistory();render();
+  selectedLayer=null;selectedTextLayer=null;dropPreview=null;updateImageCount();renderVideoHistory();renderFootageBox();render();
   const persisted=projectState();await overlayStore('project',persisted);lastHistorySnapshot=cloneProjectState(persisted);scheduleBackgroundAudioSync();
  }finally{restoringProject=false;historyBusy=false;}
 }
@@ -2121,7 +2167,7 @@ async function restoreProject(){
  try{
   const state=await overlayStore('project');
   if(state){
-   videoClips=state.videoClips||[];textBoxes=(state.textBoxes||[]).map(b=>({slot:b.slot,text:b.text||''}));youtubeHistory=(state.youtubeHistory||[]).map(x=>({...x,provider:x.provider||(x.videoId?'youtube':'facebook')}));
+   videoClips=state.videoClips||[];renderFootageBox();textBoxes=(state.textBoxes||[]).map(b=>({slot:b.slot,text:b.text||''}));youtubeHistory=(state.youtubeHistory||[]).map(x=>({...x,provider:x.provider||(x.videoId?'youtube':'facebook')}));
    // Recover history from newer footage records when the explicit history array is absent.
    for(const v of videoClips){if(v.sourceId&&!youtubeHistory.some(x=>x.videoId===v.sourceId))youtubeHistory.push({videoId:v.sourceId,url:v.sourceUrl||`https://www.youtube.com/watch?v=${v.sourceId}`,title:v.sourceTitle||`YouTube video ${v.sourceId}`});}
    cuts=Array.isArray(state.cuts)?state.cuts:[];duration=Math.max(30,...cuts);
@@ -2332,7 +2378,26 @@ async function pollImportedImages(){
 setInterval(pollImportedImages,900);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollImportedImages();});
 
-paint();render();renderVideoHistory();restoreProject().then(()=>{if(audioFile)syncBackgroundAudioQueue(true);});
+// Clips created by the browser extension are delivered from the local server,
+// listed in the Footage box, and automatically placed at the next free cut point.
+let footageImportPollBusy=false;
+async function pollImportedFootage(){
+ if(footageImportPollBusy||document.hidden||restoringProject||importing)return;
+ footageImportPollBusy=true;
+ try{
+  const response=await fetch(API_BASE+'/pending-footage',{cache:'no-store'});
+  if(!response.ok)return;
+  const payload=await response.json();
+  for(const item of payload.items||[]){
+   try{addImportedFootage(item);}catch(err){console.warn('Imported footage could not be added:',err);}
+  }
+ }catch(err){/* Local import service may not be running. */}
+ finally{footageImportPollBusy=false;}
+}
+setInterval(pollImportedFootage,900);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollImportedFootage();});
+
+paint();render();renderVideoHistory();renderFootageBox();restoreProject().then(()=>{renderFootageBox();if(audioFile)syncBackgroundAudioQueue(true);pollImportedFootage();});
 })();
 </script>
 <style>
