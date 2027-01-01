@@ -638,7 +638,23 @@ function snapshot(item,g){
 let videoClips=[], videoDraft=null, videoKey='';
 let youtubeHistory=[];
 let vf=$('videoFrame');
-function parseVideo(raw){const u=new URL(raw),h=u.hostname.toLowerCase();let id;if(h==='youtu.be')id=u.pathname.split('/')[1];else if(['youtube.com','www.youtube.com','m.youtube.com'].includes(h))id=u.searchParams.get('v')||u.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)/)?.[1];if(id&&/^[\w-]{11}$/.test(id))return {provider:'youtube',id};if(['facebook.com','www.facebook.com','m.facebook.com','fb.watch'].includes(h)&&u.protocol==='https:')return {provider:'facebook',url:u.href};throw Error('Unsupported video link');}
+function parseVideo(raw){
+ const text=String(raw||'').trim();
+ // Accept a pasted URL even when it has no scheme or contains surrounding text.
+ const match=text.match(/https?:\/\/[^\s<>"']+|(?:www\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com|facebook\.com|fb\.watch)\/[^\s<>"']+/i);
+ if(!match)throw Error('একটি সঠিক YouTube বা Facebook ভিডিও লিংক পেস্ট করুন।');
+ let value=match[0].replace(/[),.!?]+$/,'');
+ if(!/^https?:\/\//i.test(value))value='https://'+value;
+ let u;try{u=new URL(value);}catch(_){throw Error('ভিডিও লিংকটি সঠিক নয়।');}
+ const h=u.hostname.toLowerCase().replace(/^www\./,'');let id;
+ if(h==='youtu.be')id=u.pathname.split('/').filter(Boolean)[0];
+ else if(h==='youtube.com'||h.endsWith('.youtube.com')||h==='youtube-nocookie.com'||h.endsWith('.youtube-nocookie.com')){
+  id=u.searchParams.get('v')||u.pathname.match(/^\/(?:shorts|embed|live|v)\/([^/?]+)/i)?.[1];
+ }
+ if(id){id=id.split(/[?&#]/)[0];if(/^[\w-]{11}$/.test(id))return {provider:'youtube',id};}
+ if((h==='facebook.com'||h.endsWith('.facebook.com')||h==='fb.watch')&&u.protocol==='https:')return {provider:'facebook',url:u.href};
+ throw Error('এই লিংকটি সমর্থিত নয়। YouTube watch, Shorts, youtu.be অথবা Facebook ভিডিও লিংক দিন।');
+}
 function renderVideoHistory(){
  const root=$('videoHistory');if(!root)return;root.replaceChildren();
  for(const item of [...youtubeHistory].reverse()){
@@ -1264,7 +1280,7 @@ async function loadSource(){
   }
   await ytReady;if(generation!==sourceGeneration)return;
   const host=document.createElement('div');$('sourcePreview').append(host,$('captureYouTubeFrame'));
-  sourcePlayer=new YT.Player(host,{width:'100%',height:'100%',videoId:draft.id,playerVars:{playsinline:1,origin:location.origin,autoplay:0,controls:1,disablekb:0,fs:0,modestbranding:1,rel:0,iv_load_policy:3},events:{onReady:()=>{
+  sourcePlayer=new YT.Player(host,{width:'100%',height:'100%',videoId:draft.id,playerVars:{playsinline:1,...((location.protocol==='http:'||location.protocol==='https:')?{origin:location.origin}:{}),autoplay:0,controls:1,disablekb:0,fs:0,modestbranding:1,rel:0,iv_load_policy:3},events:{onReady:()=>{
    if(generation!==sourceGeneration)return;let tries=0;
    sourceTimer=setInterval(()=>{
     if(generation!==sourceGeneration)return;
@@ -1272,7 +1288,7 @@ async function loadSource(){
     if(d>0){clearInterval(sourceTimer);$('captureYouTubeFrame').style.display='block';$('captureYouTubeFrame').disabled=false;activateSourceTimeline(d,generation);}
     else if(++tries>80){clearInterval(sourceTimer);$('videoStatus').textContent='ভিডিওর দৈর্ঘ্য পাওয়া যায়নি।';}
    },250);
-  },onError:()=>{if(generation===sourceGeneration){clearInterval(sourceTimer);$('videoStatus').textContent='YouTube preview unavailable or embedding disabled.';}}}});
+  },onError:(event)=>{if(generation===sourceGeneration){clearInterval(sourceTimer);const code=event?.data;const messages={2:'YouTube লিংক বা Video ID সঠিক নয়।',5:'এই ব্রাউজারে ভিডিওটি চালানো যাচ্ছে না। Chrome/Edge আপডেট করে চেষ্টা করুন।',100:'ভিডিওটি মুছে ফেলা হয়েছে অথবা Private করা আছে।',101:'ভিডিওটির মালিক অন্য ওয়েবসাইটে Embed/Preview বন্ধ রেখেছেন।',150:'ভিডিওটির মালিক অন্য ওয়েবসাইটে Embed/Preview বন্ধ রেখেছেন।',153:'YouTube Referrer তথ্য পাচ্ছে না। HTML ফাইলটি সরাসরি file:// দিয়ে না খুলে localhost/HTTP সার্ভার থেকে চালান।'};$('videoStatus').textContent=messages[code]||`YouTube preview unavailable (Error ${code??'unknown'}). লিংকটি public এবং embedding enabled কি না পরীক্ষা করুন।`;}}}});
  }catch(e){if(generation===sourceGeneration)$('videoStatus').textContent=e.message||'ভিডিও লোড করা যায়নি।';}
 }
 $('videoLink').addEventListener('input',()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceDuration=0;resetClipEditor();sourceDebounce=setTimeout(loadSource,450);});
