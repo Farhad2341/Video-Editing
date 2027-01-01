@@ -389,10 +389,9 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
   <div class="v-resizer" id="colResizer" title="ডানদিকের আপলোড অপশনের প্রস্থ পরিবর্তন করুন"></div>
   <aside id="rightTools">
    <aside class="overlay-tools" id="overlayTools">
-    <button id="overlayToggle" type="button">Overlay Image</button>
+    <button id="overlayToggle" type="button">Elements file</button>
     <div id="overlayPopup">
-     <input id="overlayInput" type="file" accept="image/*" hidden>
-     <div class="drop" id="overlayDrop"><strong>Overlay Image Upload</strong><small id="overlayName">Upload image</small></div>
+     <div class="drop" id="elementsFolderPick" role="button" tabindex="0"><strong>Elements folder নির্বাচন করুন</strong><small id="overlayName">Overlay.png খুঁজতে ফোল্ডার নির্বাচন করুন</small></div>
      <label>Overlay Opacity <output id="overlayValue">10%</output><input id="overlayOpacity" type="range" min="0" max="100" step="1" value="10"></label>
     </div>
    </aside>
@@ -406,7 +405,7 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
  </div>
  <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
  <section class="timeline">
-  <div class="timeline-head"><button id="playToggle">▶ Play</button><button id="backgroundAudioToggle" class="secondary" type="button">▶ Background Audio</button><span id="backgroundAudioStatus" class="hint">Audio queue ready</span><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">Up cut point</button><button id="addTextBoxes" class="secondary" type="button">Add box</button><button id="addCutPoint" class="secondary" type="button" title="Shortcut: M">Add cut point</button><button id="resetProject" class="secondary" style="margin-left:auto;color:#ffb6b6">↻ Reset</button></div>
+  <div class="timeline-head"><button id="playToggle">▶ Play</button><button id="backgroundAudioToggle" class="secondary" type="button">▶ Background Audio</button><span id="backgroundAudioStatus" class="hint">Audio queue ready</span><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">Up cut point</button><button id="addTextBoxes" class="secondary" type="button">Add text box</button><button id="addCutPoint" class="secondary" type="button" title="Shortcut: M">Add cut point</button><button id="resetProject" class="secondary" style="margin-left:auto;color:#ffb6b6">↻ Reset</button></div>
   <div class="track-area" id="trackArea" tabindex="0" aria-label="Timeline workspace">
    <div class="ruler" id="ruler"></div>
    <div class="tracks" id="tracks">
@@ -2122,12 +2121,38 @@ function showOverlay(file,save){
 }
 let opacityTouched=false;
 function setOverlayOpacity(value){overlayOpacity=value/100;activeCanvasSettings().overlayOpacity=overlayOpacity;$('overlayOpacity').value=String(value);$('overlayValue').textContent=value+'%';paint();overlayStore('canvasSettings',canvasSettings).catch(overlaySaveError);}
-bindDrop($('overlayDrop'),$('overlayInput'),files=>{const file=files.find(f=>f.type.startsWith('image/'));if(file)showOverlay(file,true);});
+// Elements folder: use the persistent File System Access directory handle and always read Overlay.png.
+async function loadOverlayFromFolder(handle,saveStatus=true){
+ if(!handle)return false;
+ try{
+  let permission=await handle.queryPermission({mode:'read'});
+  if(permission!=='granted')permission=await handle.requestPermission({mode:'read'});
+  if(permission!=='granted')throw new Error('ফোল্ডার access permission পাওয়া যায়নি। Elements file-এ ক্লিক করে আবার ফোল্ডার নির্বাচন করুন।');
+  const fileHandle=await handle.getFileHandle('Overlay.png');
+  const file=await fileHandle.getFile();
+  if(!file.type.startsWith('image/')&&!/\.png$/i.test(file.name))throw new Error('নির্বাচিত ফোল্ডারে বৈধ Overlay.png পাওয়া যায়নি।');
+  showOverlay(file,false);
+  $('overlayName').textContent='Overlay.png · '+(handle.name||'Selected folder');
+  if(saveStatus)$('overlayName').title='Overlay.png এই ফোল্ডার থেকে ব্যবহার হচ্ছে। ফোল্ডারের পাথ সংরক্ষিত আছে।';
+  return true;
+ }catch(err){$('overlayName').textContent=err.message||'Overlay.png পাওয়া যায়নি';$('overlayName').title=err.message||'';return false;}
+}
+async function chooseElementsFolder(){
+ if(!window.showDirectoryPicker){alert('এই ব্রাউজারে PC folder access সমর্থিত নয়। Chrome/Edge-এর সাম্প্রতিক সংস্করণে চালান।');return;}
+ try{
+  const handle=await window.showDirectoryPicker({mode:'read'});
+  const ok=await loadOverlayFromFolder(handle,false);
+  if(ok)await overlayStore('directoryHandle',handle);
+ }catch(err){if(err.name!=='AbortError')alert(err.message||'ফোল্ডার নির্বাচন করা যায়নি।');}
+}
+$('elementsFolderPick').addEventListener('click',chooseElementsFolder);
+$('elementsFolderPick').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();chooseElementsFolder();}});
 $('overlayToggle').addEventListener('click',()=>{$('overlayPopup').classList.toggle('open');});
 document.addEventListener('click',e=>{if(!$('overlayTools').contains(e.target))$('overlayPopup').classList.remove('open');});
 $('overlayOpacity').oninput=()=>{opacityTouched=true;const value=Number($('overlayOpacity').value);setOverlayOpacity(value);overlayStore('opacity',value).catch(overlaySaveError);};
-Promise.all([overlayStore('image'),overlayStore('opacity'),overlayStore('canvasSettings'),overlayStore('canvasFormat')]).then(([file,legacyOpacity,storedSettings,storedFormat])=>{
- if(file&&overlayVersion===0)showOverlay(file,false);
+Promise.all([overlayStore('image'),overlayStore('directoryHandle'),overlayStore('opacity'),overlayStore('canvasSettings'),overlayStore('canvasFormat')]).then(async([file,directoryHandle,legacyOpacity,storedSettings,storedFormat])=>{
+ if(directoryHandle){$('overlayName').textContent='Saved folder · '+(directoryHandle.name||'Elements');await loadOverlayFromFolder(directoryHandle,false);}
+ else if(file&&overlayVersion===0)showOverlay(file,false);
  if(storedSettings&&typeof storedSettings==='object'){
   canvasSettings={FB:{overlayOpacity:.10},YT:{overlayOpacity:.10},...storedSettings};
  }else if(typeof legacyOpacity==='number'&&Number.isFinite(legacyOpacity)){
@@ -2212,7 +2237,7 @@ $('resetProject').onclick=async()=>{
  for(const item of images)URL.revokeObjectURL(item.url);
  for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();images=[];selectedLayer=null;selectedTextLayer=null;textBoxes=[];activeTextBox=null;cuts=[];manualMarkers=[];videoClips=[];videoDraft=null;hideVideo();dropPreview=null;duration=30;currentTime=0;youtubeHistory=[];renderVideoHistory();undoStack=[];redoStack=[];lastHistorySnapshot=null;bgAudioEnabled=false;window.__bgAudioSourceReady=false;syncBackgroundAudioQueue(false);
  $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';$('imageName').textContent='ইমেজ দিন বা ক্লিক করুন';$('cutText').value='';
- stopTimelineScroll();trackArea.scrollLeft=0;overlayVersion++;if(overlayURL)URL.revokeObjectURL(overlayURL);overlayURL='';overlayImage=null;$('overlayName').textContent='Upload image';$('textInputArea').value='';scriptArea.value='';for(const input of document.querySelectorAll('input[type=file]'))input.value='';renderFootageBox();render();saveProject();await projectQueue;await overlayStore('image',null).catch(overlaySaveError);
+ stopTimelineScroll();trackArea.scrollLeft=0;$('textInputArea').value='';scriptArea.value='';for(const input of document.querySelectorAll('input[type=file]'))input.value='';renderFootageBox();render();saveProject();await projectQueue;
 };
 $('resetProject').disabled=true;
 bindDrop($('audioDrop'),audioInput,files=>{if(!restoringProject)setAudio(files);});
