@@ -2247,16 +2247,22 @@ function parseCutText(raw,fps){
  found.sort((a,b)=>a-b);
  return found.filter((n,i)=>i===0||Math.abs(n-found[i-1])>0.005);
 }
-function addCutAtPlayhead(){const t=Number(currentTime.toFixed(3));if(restoringProject||t<=0||t>duration||cuts.some(x=>Math.abs(x-t)<0.001))return;cuts=[...cuts,t].sort((a,b)=>a-b);assignPendingImages();render();saveProject();scheduleBackgroundAudioSync();}
+// Manual and imported cuts share exactly the same timeline data and renderer.
+function insertTimelineCuts(points){
+ const valid=points.map(Number).filter(t=>Number.isFinite(t)&&t>0).map(t=>Number(t.toFixed(3)));
+ if(!valid.length)return false;
+ const merged=[...new Set([...cuts,...valid])].sort((a,b)=>a-b);
+ if(merged.length===cuts.length)return false;
+ cuts=merged;duration=Math.max(duration,...cuts);
+ assignPendingImages();render();saveProject();scheduleBackgroundAudioSync();return true;
+}
+function addCutAtPlayhead(){if(restoringProject)return;const t=Number(currentTime.toFixed(3));if(t<=0||t>=duration)return;insertTimelineCuts([t]);}
 $('addCutPoint').addEventListener('click',addCutAtPlayhead);
 document.addEventListener('keydown',e=>{if(e.key.toLowerCase()!=='m'||e.repeat||e.ctrlKey||e.metaKey||e.altKey||['INPUT','TEXTAREA','SELECT'].includes(e.target?.tagName)||e.target?.isContentEditable||document.querySelector('dialog[open]')||!fp.hidden)return;e.preventDefault();addCutAtPlayhead();});
 $('loadCuts').addEventListener('click',()=>{
  const pts=parseCutText($('cutText').value,Number($('cutFps').value)||30);
  if(!pts.length){alert('ফাইলে কোনো বৈধ কাট পয়েন্ট পাওয়া যায়নি।');return}
- cuts=[...new Set([...cuts,...pts])].sort((a,b)=>a-b);
- duration=Math.max(duration,...cuts);
- assignPendingImages();
- cutDialog.close();render();saveProject();scheduleBackgroundAudioSync();
+ cutDialog.close();insertTimelineCuts(pts);
 });
 // Layout is intentionally locked: fixed left video panel and fixed right tools.
 // No resize handles or drag handlers are active.
