@@ -347,6 +347,13 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 }
 </style>
 
+<style>
+/* Reduce the vertical gap between the timeline and the text editor/footage area. */
+@media (min-width:651px){
+  #textEditorPanel{top:calc(100% - var(--timeline-h,390px) - 2px)!important}
+  #footageBox{bottom:calc(var(--timeline-h,390px) + 2px)!important}
+}
+</style>
 </head>
 <body>
 <div class="app">
