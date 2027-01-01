@@ -366,7 +366,7 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 #footagePreview{position:absolute;inset:0;z-index:100;background:#17191d;display:flex;flex-direction:column;padding:8px;gap:6px;box-sizing:border-box}
 #footagePreview[hidden]{display:none!important}#footagePreview .fp-screen{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000}#footagePreview canvas{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;position:static;aspect-ratio:auto;border:0}#footagePreview .fp-controls{display:flex;align-items:center;gap:5px;flex-wrap:wrap}#footagePreview input{width:100%;min-width:0}#footagePreview button{cursor:pointer}#fpStatus{font-size:11px;color:#ddd}
 </style>
-</head>
+<style>#footagePreview{inset:auto!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%);height:auto!important;max-width:calc(100% - 16px);background:var(--ui-panel,#17191d);padding:0!important;overflow:visible}#footagePreview .fp-screen{flex:none!important;background:transparent!important;display:block!important}#footagePreview canvas{max-height:none!important;max-width:100%!important}#footagePreview .fp-controls{justify-content:center}#footagePreview #fpStatus:empty{display:none}.preview:has(#footagePreview:not([hidden])) #frameCaptureButton{z-index:110!important}</style></head>
 <body>
 <div class="app">
  <div class="top">
@@ -957,17 +957,19 @@ function nextEmptySlotAfter(video){
  return null;
 }
 async function captureVideoFrame(){
- const source=activeVideo||videoClips.find(x=>currentTime>=x.slot&&currentTime<videoTimelineEnd(x))||hoveredCaptureVideo;
+ const fromPreview=!fp.hidden&&!!fpClip;
+ const source=(fromPreview?fpClip:null)||activeVideo||videoClips.find(x=>currentTime>=x.slot&&currentTime<videoTimelineEnd(x))||hoveredCaptureVideo;
  if(!source||source.provider!=='local'){$('videoStatus').textContent='আগে Timeline-এ একটি Local Video Footage-এর ফ্রেম দেখাও।';return;}
  const slot=nextEmptySlotAfter(source);
  if(slot===null){$('videoStatus').textContent='এই ফুটেজের পর কোনো খালি Cut Point নেই। আগে নতুন Cut Point যোগ করুন।';return;}
  stopPlayback();frameCaptureButton.disabled=true;
- const originalFormat=canvasFormat;
+ const originalFormat=canvasFormat, originalTime=currentTime;
  try{
   // Keep the same playhead/frame, but always create the Facebook image from the FB canvas.
   const videoEl=getLocal(source);
   const rate=videoPlaybackRate(source);
-  const sourceTime=Math.max(0,Math.min(videoSourceDuration(source)-.001,(currentTime-source.slot)*rate));
+  const sourceTime=Math.max(0,Math.min(videoSourceDuration(source)-.001,fromPreview?fpVideo.currentTime:(currentTime-source.slot)*rate));
+  if(fromPreview){fpVideo.pause();currentTime=source.slot+sourceTime/rate;}
   if(videoEl.readyState<2)await new Promise((resolve,reject)=>{
    const timer=setTimeout(()=>reject(new Error('Footage frame is not ready yet.')),5000);
    videoEl.addEventListener('loadeddata',()=>{clearTimeout(timer);resolve();},{once:true});
@@ -1026,7 +1028,7 @@ async function captureVideoFrame(){
    ?`একই Cut Point ${slot.toFixed(3)}s-এ FB PNG (1080×1350) এবং YT PNG (${ytTransparentCanvas?'transparent 1920×1080':'1920×1080 / source size'}) যোগ হয়েছে।`
    :`FB PNG (1080×1350) যোগ হয়েছে।`;
  }catch(err){$('videoStatus').textContent=err.message||'ফ্রেম ক্যাপচার করা যায়নি।';}
- finally{if(canvasFormat!==originalFormat)setCanvasFormat(originalFormat,false);frameCaptureButton.disabled=false;}
+ finally{currentTime=originalTime;if(canvasFormat!==originalFormat)setCanvasFormat(originalFormat,false);paint();frameCaptureButton.disabled=false;}
 }
 frameCaptureButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();captureVideoFrame();});
 
@@ -2407,7 +2409,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollImport
 
 // Independent source preview: does not move the project timeline or alter its canvas format.
 const fp=document.createElement('section');fp.id='footagePreview';fp.hidden=true;
-fp.innerHTML=`<div class="fp-screen"><canvas id="fpCanvas"></canvas></div><input id="fpSeek" type="range" min="0" max="0" step="0.001" value="0" aria-label="Footage playhead"><div class="fp-controls"><button id="fpBack" type="button">−1s</button><button id="fpPlay" type="button">▶ Play</button><button id="fpForward" type="button">+1s</button><button id="fpCamera" type="button" title="Capture original frame as PNG">📷</button><span id="fpTime">0.00s</span><button id="fpClose" type="button">Close Preview</button></div><div id="fpStatus" role="status"></div>`;
+fp.innerHTML=`<div class="fp-screen"><canvas id="fpCanvas"></canvas></div><input id="fpSeek" type="range" min="0" max="0" step="0.001" value="0" aria-label="Footage playhead"><div class="fp-controls"><button id="fpBack" type="button">−1s</button><button id="fpPlay" type="button">▶ Play</button><button id="fpForward" type="button">+1s</button><span id="fpTime">0.00s</span></div><div id="fpStatus" role="status"></div>`;
 preview.append(fp);
 const fpVideo=document.createElement('video');fpVideo.preload='auto';fpVideo.playsInline=true;fpVideo.crossOrigin='anonymous';
 const fpCanvas=$('fpCanvas'),fpCtx=fpCanvas.getContext('2d'),fpSeek=$('fpSeek');let fpClip=null,fpRaf=0;
@@ -2415,15 +2417,17 @@ function fpDraw(){if(fp.hidden||fpVideo.readyState<2)return;if(fpCanvas.width!==
 function fpLoop(){fpDraw();if(!fp.hidden&&!fpVideo.paused)fpRaf=requestAnimationFrame(fpLoop);}
 function closeFootagePreview(){fp.hidden=true;fpVideo.pause();cancelAnimationFrame(fpRaf);fpVideo.removeAttribute('src');fpVideo.load();fpClip=null;}
 function openFootagePreview(v){if(v.provider!=='local'||!v.url){$('videoStatus').textContent='Local footage required for source preview';return;}stopPlayback();closeFootagePreview();fpClip=v;fp.hidden=false;fpSeek.max=0;fpSeek.value=0;fpCanvas.width=1;fpCanvas.height=1;$('fpStatus').textContent='Loading footage…';fpVideo.src=v.url;fpVideo.load();}
-fpVideo.addEventListener('loadedmetadata',()=>{if(fp.hidden)return;fpSeek.max=Number.isFinite(fpVideo.duration)?fpVideo.duration:0;$('fpStatus').textContent=fpVideo.videoWidth+' × '+fpVideo.videoHeight;});
+fpVideo.addEventListener('loadedmetadata',()=>{if(fp.hidden)return;fpSeek.max=Number.isFinite(fpVideo.duration)?fpVideo.duration:0;$('fpStatus').textContent='';fpResize();});
 for(const event of ['loadeddata','seeked','timeupdate'])fpVideo.addEventListener(event,fpDraw);
 fpVideo.addEventListener('error',()=>{if(!fp.hidden)$('fpStatus').textContent='Footage could not be loaded.';});
 fpVideo.addEventListener('play',()=>{$('fpPlay').textContent='❚❚ Pause';cancelAnimationFrame(fpRaf);fpLoop();});
 fpVideo.addEventListener('pause',()=>{$('fpPlay').textContent='▶ Play';cancelAnimationFrame(fpRaf);fpDraw();});
 function fpJump(t){if(fpVideo.readyState<1||!Number.isFinite(fpVideo.duration))return;fpVideo.pause();fpVideo.currentTime=Math.max(0,Math.min(fpVideo.duration,t));}
 fpSeek.oninput=()=>fpJump(Number(fpSeek.value));$('fpBack').onclick=()=>fpJump(fpVideo.currentTime-1);$('fpForward').onclick=()=>fpJump(fpVideo.currentTime+1);
-$('fpPlay').onclick=()=>{if(fpVideo.paused)fpVideo.play().catch(e=>$('fpStatus').textContent=e.message);else fpVideo.pause();};$('fpClose').onclick=closeFootagePreview;
-$('fpCamera').onclick=async()=>{if(fpVideo.readyState<2||fpVideo.seeking){$('fpStatus').textContent='Wait for the selected frame to load.';return;}fpVideo.pause();fpDraw();try{const blob=await new Promise((resolve,reject)=>fpCanvas.toBlob(b=>b?resolve(b):reject(Error('PNG capture failed')),'image/png'));const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='footage-frame-'+fpVideo.currentTime.toFixed(3)+'s.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);$('fpStatus').textContent='PNG captured at '+fpVideo.currentTime.toFixed(3)+'s';}catch(e){$('fpStatus').textContent=e.message;}};
+$('fpPlay').onclick=()=>{if(fpVideo.paused)fpVideo.play().catch(e=>$('fpStatus').textContent=e.message);else fpVideo.pause();};
+function fpResize(){if(fp.hidden||!fpVideo.videoWidth)return;const scale=Math.min((preview.clientWidth-24)/fpVideo.videoWidth,(preview.clientHeight-100)/fpVideo.videoHeight,1);fp.style.width=Math.max(1,Math.floor(fpVideo.videoWidth*scale))+'px';fpCanvas.style.width='100%';fpCanvas.style.height='auto';}
+new ResizeObserver(fpResize).observe(preview);
+document.addEventListener('click',e=>{if(!fp.hidden&&!fp.contains(e.target)&&!frameCaptureButton.contains(e.target))closeFootagePreview();},true);
 fp.addEventListener('pointerdown',e=>e.stopPropagation());fp.addEventListener('click',e=>e.stopPropagation());
 
 paint();render();renderVideoHistory();renderFootageBox();restoreProject().then(()=>{renderFootageBox();if(audioFile)syncBackgroundAudioQueue(true);pollImportedFootage();});
