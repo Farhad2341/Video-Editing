@@ -432,7 +432,7 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 (()=>{
 const $=id=>document.getElementById(id), stage=$('stage'),ctx=stage.getContext('2d');
 const audio=$('audio'),audioInput=$('audioInput'),imageInput=$('imageInput');
-let audioFile=null, audioURL='',images=[],cuts=[],duration=30,currentTime=0,isPlaying=false,rafId=0,lastFrame=0;
+let audioFile=null, audioURL='',images=[],cuts=[],manualMarkers=[],duration=30,currentTime=0,isPlaying=false,rafId=0,lastFrame=0;
 let timelineScale=70;
 const MIN_TIMELINE_SCALE=18, MAX_TIMELINE_SCALE=280;
 const PRESETS=["Right Slide","Left Slide","Top Slide","Bottom Slide","Rotation Zoom","Diagonal Glide","Precision Slide"];
@@ -1965,7 +1965,7 @@ function render(){
   clip.addEventListener('mouseenter',()=>showFrameCapture(v));clip.addEventListener('mouseleave',()=>scheduleHideFrameCapture(v));$('imageTrack').append(clip);
  });
  if(audioURL){const clip=document.createElement('div');clip.className='clip audio-clip';clip.style.left='0px';clip.style.width=(duration*scale)+'px';clip.textContent='Audio: '+$('audioName').textContent;$('audioTrack').append(clip);drawAudioWave(clip)}
- cuts.forEach(t=>{for(const track of [$('textTrack'),$('imageTrack'),$('audioTrack')]){const m=document.createElement('div');m.className='marker';m.style.left=(t*scale)+'px';track.append(m)}});
+ [...new Set([...cuts,...manualMarkers])].forEach(t=>{for(const track of [$('textTrack'),$('imageTrack'),$('audioTrack')]){const m=document.createElement('div');m.className='marker';m.style.left=(t*scale)+'px';track.append(m)}});
  setPlayhead(currentTime);
  if($('targetSlot'))syncSource();
 }
@@ -2140,10 +2140,10 @@ Promise.all([overlayStore('image'),overlayStore('opacity'),overlayStore('canvasS
 let restoringProject=true, projectQueue=Promise.resolve();
 let undoStack=[],redoStack=[],lastHistorySnapshot=null,historyBusy=false;
 function cloneProjectState(state){
- return {audio:state.audio||null,images:(state.images||[]).map(i=>({file:i.file,manual:i.manual?{...i.manual}:null,canvasStates:i.canvasStates?JSON.parse(JSON.stringify(i.canvasStates)):null,focus:i.focus?{...i.focus}:null,slot:i.slot,format:i.format||null,transparentCanvas:!!i.transparentCanvas,blurRects:i.blurRects?JSON.parse(JSON.stringify(i.blurRects)):[]})),cuts:[...(state.cuts||[])],videoClips:(state.videoClips||[]).map(v=>({...v,canvasStates:v.canvasStates?JSON.parse(JSON.stringify(v.canvasStates)):null,blurRects:v.blurRects?JSON.parse(JSON.stringify(v.blurRects)):[]})),youtubeHistory:(state.youtubeHistory||[]).map(v=>({...v})),textBoxes:(state.textBoxes||[]).map(b=>({slot:b.slot,text:b.text||''})),duration:state.duration||duration};
+ return {audio:state.audio||null,images:(state.images||[]).map(i=>({file:i.file,manual:i.manual?{...i.manual}:null,canvasStates:i.canvasStates?JSON.parse(JSON.stringify(i.canvasStates)):null,focus:i.focus?{...i.focus}:null,slot:i.slot,format:i.format||null,transparentCanvas:!!i.transparentCanvas,blurRects:i.blurRects?JSON.parse(JSON.stringify(i.blurRects)):[]})),cuts:[...(state.cuts||[])],manualMarkers:[...(state.manualMarkers||[])],videoClips:(state.videoClips||[]).map(v=>({...v,canvasStates:v.canvasStates?JSON.parse(JSON.stringify(v.canvasStates)):null,blurRects:v.blurRects?JSON.parse(JSON.stringify(v.blurRects)):[]})),youtubeHistory:(state.youtubeHistory||[]).map(v=>({...v})),textBoxes:(state.textBoxes||[]).map(b=>({slot:b.slot,text:b.text||''})),duration:state.duration||duration};
 }
-function projectState(){return cloneProjectState({audio:audioFile,images:images.map(i=>({file:i.file,manual:i.manual,canvasStates:i.canvasStates,focus:i.focus,slot:i.slot,format:i.format||null,transparentCanvas:!!i.transparentCanvas,blurRects:i.blurRects})),cuts,videoClips,youtubeHistory,textBoxes,duration});}
-function historySignature(state){return JSON.stringify({audio:state.audio?`${state.audio.name}:${state.audio.size}:${state.audio.lastModified}`:'',images:state.images.map(i=>[i.file?.name,i.file?.size,i.file?.lastModified,i.slot,i.format,i.manual,i.canvasStates,i.focus,i.transparentCanvas,i.blurRects]),cuts:state.cuts,videoClips:state.videoClips.map(v=>[v.url,v.start,v.end,v.slot,v.timelineDuration,v.zoom,v.offset,v.canvasStates,v.sourceId,v.blurRects]),youtubeHistory:state.youtubeHistory,textBoxes:state.textBoxes});}
+function projectState(){return cloneProjectState({audio:audioFile,images:images.map(i=>({file:i.file,manual:i.manual,canvasStates:i.canvasStates,focus:i.focus,slot:i.slot,format:i.format||null,transparentCanvas:!!i.transparentCanvas,blurRects:i.blurRects})),cuts,manualMarkers,videoClips,youtubeHistory,textBoxes,duration});}
+function historySignature(state){return JSON.stringify({audio:state.audio?`${state.audio.name}:${state.audio.size}:${state.audio.lastModified}`:'',images:state.images.map(i=>[i.file?.name,i.file?.size,i.file?.lastModified,i.slot,i.format,i.manual,i.canvasStates,i.focus,i.transparentCanvas,i.blurRects]),cuts:state.cuts,manualMarkers:state.manualMarkers,videoClips:state.videoClips.map(v=>[v.url,v.start,v.end,v.slot,v.timelineDuration,v.zoom,v.offset,v.canvasStates,v.sourceId,v.blurRects]),youtubeHistory:state.youtubeHistory,textBoxes:state.textBoxes});}
 function projectError(){ $('resetProject').title='Project storage failed'; alert('Project could not be saved or restored. Check browser storage permissions and space.'); }
 function recordHistory(state){
  if(!lastHistorySnapshot){lastHistorySnapshot=cloneProjectState(state);return;}
@@ -2162,7 +2162,7 @@ async function applyProjectState(snapshot){
   stopPlayback();endCrop();if(videoEditing)finishVideoEdit();
   for(const item of images)if(item.url)URL.revokeObjectURL(item.url);
   for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();
-  images=[];videoClips=(snapshot.videoClips||[]).map(v=>({...v}));cuts=[...(snapshot.cuts||[])];youtubeHistory=(snapshot.youtubeHistory||[]).map(v=>({...v}));textBoxes=(snapshot.textBoxes||[]).map(b=>({slot:b.slot,text:b.text||''}));activeTextBox=null;duration=Math.max(1,snapshot.duration||30,...cuts);
+  images=[];videoClips=(snapshot.videoClips||[]).map(v=>({...v}));cuts=[...(snapshot.cuts||[])];manualMarkers=[...(snapshot.manualMarkers||[])];youtubeHistory=(snapshot.youtubeHistory||[]).map(v=>({...v}));textBoxes=(snapshot.textBoxes||[]).map(b=>({slot:b.slot,text:b.text||''}));activeTextBox=null;duration=Math.max(1,snapshot.duration||30,...cuts);
   audioFile=snapshot.audio||null;if(audioURL)URL.revokeObjectURL(audioURL);audioURL='';audio.removeAttribute('src');audio.load();
   if(audioFile){audioURL=URL.createObjectURL(audioFile);audio.src=audioURL;$('audioName').textContent=audioFile.name;audio.onloadedmetadata=()=>{duration=Math.max(1,audio.duration||30,...cuts);render();syncBackgroundAudioQueue(true);};}
   else $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';
@@ -2191,7 +2191,7 @@ async function restoreProject(){
    videoClips=state.videoClips||[];renderFootageBox();textBoxes=(state.textBoxes||[]).map(b=>({slot:b.slot,text:b.text||''}));youtubeHistory=(state.youtubeHistory||[]).map(x=>({...x,provider:x.provider||(x.videoId?'youtube':'facebook')}));
    // Recover history from newer footage records when the explicit history array is absent.
    for(const v of videoClips){if(v.sourceId&&!youtubeHistory.some(x=>x.videoId===v.sourceId))youtubeHistory.push({videoId:v.sourceId,url:v.sourceUrl||`https://www.youtube.com/watch?v=${v.sourceId}`,title:v.sourceTitle||`YouTube video ${v.sourceId}`});}
-   cuts=Array.isArray(state.cuts)?state.cuts:[];duration=Math.max(30,...cuts);
+   cuts=Array.isArray(state.cuts)?state.cuts:[];manualMarkers=Array.isArray(state.manualMarkers)?state.manualMarkers:[];duration=Math.max(30,...cuts);
    if(state.audio)setAudio([state.audio],false);
    for(const record of state.images||[]){if(!record.file)continue;addImages([record.file],false,record);const item=images[images.length-1];if(item){item.manual=record.manual;item.canvasStates=record.canvasStates?JSON.parse(JSON.stringify(record.canvasStates)):item.canvasStates;item.focus=record.focus||item.focus;item.transparentCanvas=!!record.transparentCanvas;item.blurRects=record.blurRects||[];}}
    if((state.images||[]).some(r=>!('slot' in r)))assignPendingImages();
@@ -2210,7 +2210,7 @@ $('resetProject').onclick=async()=>{
  stopPlayback();endCrop();audio.onloadedmetadata=null;audio.removeAttribute('src');audio.load();
  if(audioURL)URL.revokeObjectURL(audioURL);audioURL='';audioFile=null;
  for(const item of images)URL.revokeObjectURL(item.url);
- for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();images=[];selectedLayer=null;selectedTextLayer=null;textBoxes=[];activeTextBox=null;cuts=[];videoClips=[];videoDraft=null;hideVideo();dropPreview=null;duration=30;currentTime=0;youtubeHistory=[];renderVideoHistory();undoStack=[];redoStack=[];lastHistorySnapshot=null;bgAudioEnabled=false;window.__bgAudioSourceReady=false;syncBackgroundAudioQueue(false);
+ for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();images=[];selectedLayer=null;selectedTextLayer=null;textBoxes=[];activeTextBox=null;cuts=[];manualMarkers=[];videoClips=[];videoDraft=null;hideVideo();dropPreview=null;duration=30;currentTime=0;youtubeHistory=[];renderVideoHistory();undoStack=[];redoStack=[];lastHistorySnapshot=null;bgAudioEnabled=false;window.__bgAudioSourceReady=false;syncBackgroundAudioQueue(false);
  $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';$('imageName').textContent='ইমেজ দিন বা ক্লিক করুন';$('cutText').value='';
  stopTimelineScroll();trackArea.scrollLeft=0;overlayVersion++;if(overlayURL)URL.revokeObjectURL(overlayURL);overlayURL='';overlayImage=null;$('overlayName').textContent='Upload image';$('textInputArea').value='';scriptArea.value='';for(const input of document.querySelectorAll('input[type=file]'))input.value='';renderFootageBox();render();saveProject();await projectQueue;await overlayStore('image',null).catch(overlaySaveError);
 };
@@ -2247,7 +2247,7 @@ function parseCutText(raw,fps){
  found.sort((a,b)=>a-b);
  return found.filter((n,i)=>i===0||Math.abs(n-found[i-1])>0.005);
 }
-// Manual and imported cuts share exactly the same timeline data and renderer.
+// Imported cuts define segments; manual markers are visual only.
 function insertTimelineCuts(points){
  const valid=points.map(Number).filter(t=>Number.isFinite(t)&&t>0).map(t=>Number(t.toFixed(3)));
  if(!valid.length)return false;
@@ -2256,7 +2256,7 @@ function insertTimelineCuts(points){
  cuts=merged;duration=Math.max(duration,...cuts);
  assignPendingImages();render();saveProject();scheduleBackgroundAudioSync();return true;
 }
-function addCutAtPlayhead(){if(restoringProject)return;const t=Number(currentTime.toFixed(3));if(t<=0||t>=duration)return;insertTimelineCuts([t]);}
+function addCutAtPlayhead(){if(restoringProject)return;const t=Number(currentTime.toFixed(3));if(t<=0||t>=duration)return;if([...cuts,...manualMarkers].some(x=>Math.abs(x-t)<0.001))return;manualMarkers.push(t);manualMarkers.sort((a,b)=>a-b);render();saveProject();}
 $('addCutPoint').addEventListener('click',addCutAtPlayhead);
 document.addEventListener('keydown',e=>{if(e.key.toLowerCase()!=='m'||e.repeat||e.ctrlKey||e.metaKey||e.altKey||['INPUT','TEXTAREA','SELECT'].includes(e.target?.tagName)||e.target?.isContentEditable||document.querySelector('dialog[open]')||!fp.hidden)return;e.preventDefault();addCutAtPlayhead();});
 $('loadCuts').addEventListener('click',()=>{
