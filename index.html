@@ -266,10 +266,12 @@ body.source-selecting .clip-track input[type=range]::-moz-range-thumb{height:26p
 body.source-selecting #clipEditor{min-height:58px!important}
 
 #backgroundAudioToggle{white-space:nowrap}#backgroundAudioStatus{font-size:10px;color:#929aa6;white-space:nowrap}
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 <style>
-/* Saved YouTube source history: medium visual cards, no raw URLs. */
+/* Legacy source history styles retained for saved-project compatibility. */
 #videoHistory{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:250px;overflow:auto;padding:2px 1px 6px;scrollbar-width:thin}
 .video-history-card{min-width:0;display:flex;flex-direction:column;gap:5px;padding:5px;background:#1a1e24;border:1px solid #343c47;border-radius:5px;cursor:pointer;text-align:left;color:#dce3ec}
 .video-history-card:hover{border-color:#7395bd;background:#222a34}
@@ -279,14 +281,18 @@ body.source-selecting #clipEditor{min-height:58px!important}
 /* Keep saved links in the normal workspace, not in the active video preview. */
 body.source-selecting #videoHistory{display:none!important}
 @media(max-width:700px){#videoHistory{grid-template-columns:repeat(2,minmax(0,1fr));max-height:210px}}
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 
 <style>
-/* Saved Facebook and YouTube links share one history list. Capture is shown on the active preview only. */
+/* Facebook source preview controls. */
 .video-history-thumb{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:16/9;border-radius:3px;background:linear-gradient(135deg,#26384e,#17212e);color:#dce6f2;font-size:10px;font-weight:600;letter-spacing:.7px}
-#sourcePreview #captureYouTubeFrame{position:absolute;right:9px;bottom:9px;z-index:20;width:auto;min-width:132px;display:none;margin:0!important;box-shadow:0 3px 12px #0008}
-body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!important}
+#sourcePreview #captureSourceFrame{position:absolute;right:9px;bottom:9px;z-index:20;width:auto;min-width:132px;display:none;margin:0!important;box-shadow:0 3px 12px #0008}
+body.source-selecting #sourcePreview #captureSourceFrame{display:block!important}
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 
@@ -314,6 +320,8 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 #scriptConfirm{position:absolute;display:none;z-index:20;padding:3px 8px!important;font-size:10px!important;line-height:1.3;border-radius:4px!important;white-space:nowrap;box-shadow:0 2px 8px #0008!important}
 #scriptStatus{min-height:14px;color:#aeb7c3;font-size:10px;line-height:1.35}
 @media(max-width:650px){#textEditorPanel{min-height:220px}}
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 
@@ -328,11 +336,15 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
   #videoPanel{grid-row:auto!important;position:static!important;height:auto!important;overflow:visible!important}
   #textEditorPanel{position:static!important;width:auto!important;height:auto!important;max-height:none!important;min-height:220px!important}
 }
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 
 <style>
 @font-face{font-family:'Kalpurush';src:local('Kalpurush'),local('Kalpurush Regular');font-style:normal;font-weight:100 900;font-display:swap}
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 
@@ -344,13 +356,15 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
   box-shadow: none !important;
   border-color: var(--ui-line-soft, #343a44) !important;
 }
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 </head>
 <body>
 <div class="app">
  <div class="top">
-  <div class="video-import video-panel" id="videoPanel"><strong>Video Clip Import</strong><div class="video-import"><input id="videoLink" placeholder="YouTube বা Facebook লিংক পেস্ট করুন"><div id="videoHistory" aria-label="Previously used YouTube videos"></div><div id="sourcePreview" style="position:relative;width:100%;aspect-ratio:16/9;background:#000"><button id="captureYouTubeFrame" type="button" class="secondary" disabled>Capture Frame (PNG)</button></div><button id="confirmVideo" class="confirm-compact" disabled>Confirm Selection</button><div id="clipEditor" class="clip-editor"><div id="clipRuler" class="clip-ruler"></div><div id="clipTrack" class="clip-track"><div id="clipSelectedRange"></div><input id="clipStart" type="range" min="0" max="0" step="0.001" value="0" aria-label="Start pin"><input id="clipEnd" type="range" min="0" max="0" step="0.001" value="0" aria-label="End pin"></div></div><button id="importVideo" class="secondary" style="display:none" disabled>ইমপোর্ট</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div>
+  <div class="video-import video-panel" id="videoPanel" hidden aria-hidden="true">
    <section id="textEditorPanel" aria-label="Text layer editor">
     <div class="text-editor-controls"><button id="textInputTab" type="button" aria-pressed="true">Text Input</button><button id="scriptTab" type="button" aria-pressed="false">Script</button></div>
     <div id="textInputPane"><textarea id="textInputArea" placeholder="এখানে লেখা পেস্ট করুন..."></textarea></div>
@@ -638,49 +652,24 @@ function snapshot(item,g){
 let videoClips=[], videoDraft=null, videoKey='';
 let youtubeHistory=[];
 let vf=$('videoFrame');
-function parseVideo(raw){
- const value=String(raw||'').trim();
- if(!value)throw Error('YouTube বা Facebook ভিডিও লিংক পেস্ট করুন।');
- const u=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value)?value:'https://'+value);
- const h=u.hostname.toLowerCase().replace(/^www\./,'');
- let id='';
- if(h==='youtu.be')id=u.pathname.split('/').filter(Boolean)[0]||'';
- else if(['youtube.com','m.youtube.com','music.youtube.com','youtube-nocookie.com'].includes(h)){
-  id=u.searchParams.get('v')||u.pathname.match(/^\/(?:shorts|embed|live|v)\/([^/?]+)/i)?.[1]||'';
- }
- if(id&&/^[\w-]{11}$/.test(id))return {provider:'youtube',id};
- if(['facebook.com','m.facebook.com','fb.watch'].includes(h)&&u.protocol==='https:')return {provider:'facebook',url:u.href};
- throw Error('এই লিংকটি সাপোর্ট হচ্ছে না। সম্পূর্ণ YouTube URL পেস্ট করুন।');
-}
+function parseVideo(raw){const u=new URL(raw),h=u.hostname.toLowerCase();if(['facebook.com','www.facebook.com','m.facebook.com','fb.watch'].includes(h)&&u.protocol==='https:')return {provider:'facebook',url:u.href};throw Error('এখন শুধু Facebook ভিডিও লিংক সাপোর্ট করে। YouTube লিংক প্রিভিউ সুবিধা সরিয়ে দেওয়া হয়েছে।');}
 function renderVideoHistory(){
  const root=$('videoHistory');if(!root)return;root.replaceChildren();
  for(const item of [...youtubeHistory].reverse()){
-  const provider=item.provider||(item.videoId?'youtube':'facebook');
-  const card=document.createElement('button');card.type='button';card.className='video-history-card';card.title=item.title||'Previously used video';
-  if(provider==='youtube'&&item.videoId){
-   const img=document.createElement('img');img.loading='lazy';img.alt='';img.src=`https://i.ytimg.com/vi/${encodeURIComponent(item.videoId)}/mqdefault.jpg`;card.append(img);
-  }else{
-   const thumb=document.createElement('div');thumb.className='video-history-thumb';thumb.textContent='FACEBOOK VIDEO';card.append(thumb);
-  }
-  const label=document.createElement('span');label.textContent=item.title||(provider==='facebook'?'Facebook video':`YouTube video ${item.videoId||''}`);
-  card.append(label);card.addEventListener('click',()=>{
-   $('videoLink').value=item.url||(item.videoId?`https://www.youtube.com/watch?v=${item.videoId}`:'');
-   $('videoLink').dispatchEvent(new Event('input',{bubbles:true}));
-  });root.append(card);
+  if(item.provider!=='facebook'&&!(!item.provider&&!item.videoId&&item.url))continue;
+  const card=document.createElement('button');card.type='button';card.className='video-history-card';card.title=item.title||'Previously used Facebook video';
+  const thumb=document.createElement('div');thumb.className='video-history-thumb';thumb.textContent='FACEBOOK VIDEO';card.append(thumb);
+  const label=document.createElement('span');label.textContent=item.title||'Facebook video';card.append(label);
+  card.addEventListener('click',()=>{$('videoLink').value=item.url||'';$('videoLink').dispatchEvent(new Event('input',{bubbles:true}));});root.append(card);
  }
 }
 function rememberSourceVideo(draft,title){
- if(!draft)return;
- const provider=draft.provider;
- const url=provider==='youtube'?`https://www.youtube.com/watch?v=${draft.id}`:draft.url;
- if(!url)return;
- const key=provider==='youtube'?draft.id:url;
- youtubeHistory=youtubeHistory.filter(x=>!((x.provider||(x.videoId?'youtube':'facebook'))===provider&&(provider==='youtube'?x.videoId===key:x.url===key))); 
- youtubeHistory.push({provider,videoId:provider==='youtube'?draft.id:null,url,title:title||(provider==='facebook'?'Facebook video':`YouTube video ${draft.id}`),addedAt:Date.now()});
+ if(!draft||draft.provider!=='facebook'||!draft.url)return;
+ const url=draft.url;
+ youtubeHistory=youtubeHistory.filter(x=>x.url!==url);
+ youtubeHistory.push({provider:'facebook',url,title:title||'Facebook video',addedAt:Date.now()});
  youtubeHistory=youtubeHistory.slice(-60);renderVideoHistory();
 }
-// Backward-compatible alias for older project code and saved YouTube records.
-function rememberYouTubeVideo(draft,title){rememberSourceVideo(draft,title);}
 
 
 let selectedLayer=null,selectedTextLayer=null;
@@ -982,8 +971,8 @@ async function captureVideoFrame(){
 frameCaptureButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();captureVideoFrame();});
 
 async function captureSourcePreviewFrame(){
- const button=$('captureYouTubeFrame'),status=$('videoStatus');
- if(!sourcePlayer||!videoDraft||!sourceDuration||!clipSlot){status.textContent='আগে একটি YouTube বা Facebook ভিডিও লোড করুন এবং খালি Cut Slot নির্বাচন করুন।';return;}
+ const button=$('captureSourceFrame'),status=$('videoStatus');
+ if(!sourcePlayer||!videoDraft||!sourceDuration||!clipSlot){status.textContent='আগে একটি Facebook ভিডিও লোড করুন এবং খালি Cut Slot নির্বাচন করুন।';return;}
  const slot=Number(clipSlot.t);
  if(!Number.isFinite(slot)||!videoBounds().slice(0,-1).some(t=>Math.abs(t-slot)<.001)||slotHasFootage(slot)){status.textContent='নির্বাচিত Cut Slot আর খালি নেই।';return;}
  if(!confirm('Preview থেকে নির্বাচিত ফ্রেমটি PNG হিসেবে Capture করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;
@@ -994,7 +983,7 @@ async function captureSourcePreviewFrame(){
  try{
   status.textContent=`${formatSourceTime(frameTime)} ফ্রেম Extract হচ্ছে...`;
   const response=await fetch(API_BASE+'/frame',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:sourceUrlForDraft(videoDraft),time:frameTime,duration:sourceDuration})});
-  if(!response.ok){let message='YouTube Frame Capture ব্যর্থ হয়েছে।';try{const data=await response.json();message=data.error||message;}catch(_){}throw new Error(message);}
+  if(!response.ok){let message='Facebook Frame Capture ব্যর্থ হয়েছে।';try{const data=await response.json();message=data.error||message;}catch(_){}throw new Error(message);}
   const sourceBlob=await response.blob();
   if(!sourceBlob.type.includes('image/png'))throw new Error('Server থেকে PNG Frame পাওয়া যায়নি।');
   const bitmap=await createImageBitmap(sourceBlob);
@@ -1035,7 +1024,7 @@ async function captureSourcePreviewFrame(){
  }catch(error){status.textContent=error.message||'YouTube Frame Capture করা যায়নি।';}
  finally{button.disabled=false;frameCaptureButton.disabled=false;if(playerState===1)sourcePlayer?.pauseVideo();}
 }
-$('captureYouTubeFrame').addEventListener('click',captureSourcePreviewFrame);
+$('captureSourceFrame').addEventListener('click',captureSourcePreviewFrame);
 
 function videoSourceDuration(v){return Math.max(.001,Number(v.end)-Number(v.start));}
 function videoTimelineDuration(v){return Math.max(.001,Number(v.timelineDuration)||videoSourceDuration(v));}
@@ -1136,7 +1125,7 @@ function updateVideo(){
 const API_BASE='http://127.0.0.1:8765';
 let importing=false;
 let sourcePlayer=null, sourceDuration=0, sourceGeneration=0, sourceTimer=null, sourceDebounce=null, sourcePlaybackTimer=null;
-let sourceVideoElement=null, sourceMediaUrl='', sourceKind='youtube';
+let sourceVideoElement=null, sourceMediaUrl='', sourceKind='facebook';
 function makeLocalSourcePlayer(video,title){
  return {
   getDuration:()=>Number(video.duration)||sourceDuration||0,
@@ -1149,7 +1138,7 @@ function makeLocalSourcePlayer(video,title){
   destroy:()=>{video.pause();video.removeAttribute('src');video.load();video.remove();}
  };
 }
-function sourceUrlForDraft(draft){return draft?.provider==='youtube'?`https://www.youtube.com/watch?v=${draft.id}`:draft?.url||'';}
+function sourceUrlForDraft(draft){return draft?.provider==='facebook'?draft.url||'':'';}
 function activateSourceTimeline(durationValue,generation){
  if(generation!==sourceGeneration)return;
  sourceDuration=Number(durationValue)||0;
@@ -1170,8 +1159,6 @@ function activateSourceTimeline(durationValue,generation){
 
 let clipStartTime=0, clipEndTime=0, clipLocked=false, clipSlot=null, clipSlotLength=0, clipZoomFactor=1, clipViewStart=0, clipViewEnd=0, clipViewCenter=null, sourceObservedTime=0;
 let clipPanFrame=0, clipPanTargetCenter=null, clipPointerActive=false, clipSeekHoldUntil=0;
-const ytReady=new Promise((resolve,reject)=>{if(window.YT?.Player){resolve();return;}window.onYouTubeIframeAPIReady=resolve;const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>reject(Error('YouTube Preview API লোড হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন এবং localhost থেকে HTML চালান।'));document.head.append(script);});
-ytReady.catch(()=>{});
 function emptySlots(){const b=videoBounds();return b.slice(0,-1).map((t,i)=>({t,end:b[i+1],i})).filter(x=>!slotHasFootage(x.t));}
 function formatSourceTime(seconds){const s=Math.max(0,seconds),m=Math.floor(s/60),r=s-m*60;return String(m).padStart(2,'0')+':'+r.toFixed(3).padStart(6,'0');}
 function chooseClipSlot(){const slots=emptySlots();return slots.find(x=>currentTime>=x.t&&currentTime<x.end)||slots[0]||null;}
@@ -1233,7 +1220,7 @@ $('clipEditor').addEventListener('wheel',e=>{
  clipPanTargetCenter=Math.max(span/2,Math.min(sourceDuration-span/2,base+shift));
  if(!clipPanFrame)clipPanFrame=requestAnimationFrame(animateClipPan);
 },{passive:false});
-// Space always toggles the YouTube source preview while source-selection mode is open,
+// Space toggles the Facebook source preview while source-selection mode is open,
 // regardless of whether the ruler, pin, or another control currently has focus.
 document.addEventListener('keydown',e=>{
  if(!document.body.classList.contains('source-selecting')||e.code!=='Space')return;
@@ -1248,13 +1235,12 @@ document.addEventListener('keydown',e=>{if(!document.body.classList.contains('so
 window.addEventListener('resize',()=>{if(sourceDuration)renderClipControls();});
 async function loadSource(){
  const generation=++sourceGeneration;
- document.body.classList.add('source-selecting');
- clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceDuration=0;videoDraft=null;sourceKind='youtube';sourceMediaUrl='';
+ clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceDuration=0;videoDraft=null;sourceKind='facebook';sourceMediaUrl='';
  resetClipEditor();
  if(sourcePlayer){sourcePlayer.destroy();sourcePlayer=null;}
  sourceVideoElement=null;
  $('sourcePreview').replaceChildren();$('videoStatus').textContent='ভিডিও লোড হচ্ছে...';
- $('captureYouTubeFrame').style.display='none';$('captureYouTubeFrame').disabled=true;
+ $('captureSourceFrame').style.display='none';$('captureSourceFrame').disabled=true;
  try{
   const draft=parseVideo($('videoLink').value);
   videoDraft=draft;sourceKind=draft.provider;document.body.classList.add('source-selecting');
@@ -1267,32 +1253,23 @@ async function loadSource(){
    sourceMediaUrl=new URL(data.url,API_BASE).href;
    const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='auto';video.src=sourceMediaUrl;
    video.style.cssText='display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;background:#000';
-   $('sourcePreview').replaceChildren(video,$('captureYouTubeFrame'));sourceVideoElement=video;
+   $('sourcePreview').replaceChildren(video,$('captureSourceFrame'));sourceVideoElement=video;
    await new Promise((resolve,reject)=>{if(video.readyState>=1){resolve();return;}video.addEventListener('loadedmetadata',resolve,{once:true});video.addEventListener('error',()=>reject(Error('Downloaded Facebook preview could not be opened.')), {once:true});});
    if(generation!==sourceGeneration)return;
    sourcePlayer=makeLocalSourcePlayer(video,data.title||'Facebook video');
    sourceDuration=Number(data.duration)||Number(video.duration)||0;
-   $('captureYouTubeFrame').style.display='block';$('captureYouTubeFrame').disabled=false;
+   $('captureSourceFrame').style.display='block';$('captureSourceFrame').disabled=false;
    activateSourceTimeline(sourceDuration,generation);
    return;
   }
-  await ytReady;if(generation!==sourceGeneration)return;
-  const host=document.createElement('div');$('sourcePreview').append(host,$('captureYouTubeFrame'));
-  sourcePlayer=new YT.Player(host,{width:'100%',height:'100%',videoId:draft.id,playerVars:{playsinline:1,...((location.protocol==='http:'||location.protocol==='https:')?{origin:location.origin}:{}),autoplay:0,controls:1,disablekb:0,fs:0,modestbranding:1,rel:0,iv_load_policy:3},events:{onReady:()=>{
-   if(generation!==sourceGeneration)return;let tries=0;
-   sourceTimer=setInterval(()=>{
-    if(generation!==sourceGeneration)return;
-    const d=sourcePlayer.getDuration();
-    if(d>0){clearInterval(sourceTimer);$('captureYouTubeFrame').style.display='block';$('captureYouTubeFrame').disabled=false;activateSourceTimeline(d,generation);}
-    else if(++tries>80){clearInterval(sourceTimer);$('videoStatus').textContent='ভিডিওর দৈর্ঘ্য পাওয়া যায়নি।';}
-   },250);
-  },onError:()=>{if(generation===sourceGeneration){clearInterval(sourceTimer);$('videoStatus').textContent='YouTube preview unavailable or embedding disabled.';}}}});
+  throw Error('YouTube preview feature is disabled. শুধু Facebook ভিডিও লিংক ব্যবহার করুন।');
  }catch(e){if(generation===sourceGeneration)$('videoStatus').textContent=e.message||'ভিডিও লোড করা যায়নি।';}
 }
 $('videoLink').addEventListener('input',()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceDuration=0;resetClipEditor();sourceDebounce=setTimeout(loadSource,450);});
+$('videoLink').addEventListener('paste',()=>{clearTimeout(sourceDebounce);setTimeout(()=>{sourceDuration=0;loadSource();},80);});
 $('confirmVideo').onclick=()=>{if(!sourceDuration||!clipSlot||importing)return;clipLocked=true;clipEndTime=clipStartTime+clipSlotLength;sourcePlayer?.pauseVideo();syncClip(false);$('videoStatus').textContent='Start locked. End marker বামে সরিয়ে ক্লিপ ছোট করুন, তারপর ইমপোর্ট চাপুন।';};
-$('closeVideo').onclick=()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceGeneration++;if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceVideoElement=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('captureYouTubeFrame').style.display='none';$('captureYouTubeFrame').disabled=true;$('videoStatus').textContent='';$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');};
-$('importVideo').onclick=async()=>{if(restoringProject||importing||!clipLocked||!clipSlot)return;const status=$('videoStatus');try{const draft=parseVideo($('videoLink').value);if(!videoDraft||sourceUrlForDraft(videoDraft)!==sourceUrlForDraft(draft)||!sourceDuration)throw Error('ভিডিও আবার লোড করুন');const start=clipStartTime,end=clipEndTime;if(!(end>start)||end-start>clipSlotLength+.0001)throw Error('Invalid clip range');const slot=clipSlot.t,index=videoBounds().indexOf(slot);if(index<0||slotHasFootage(slot))throw Error('নির্বাচিত Cut Slot আর খালি নেই');if(!confirm('নির্বাচিত ভিডিও অংশটি ডাউনলোড করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;importing=true;$('importVideo').disabled=true;stopPlayback();status.textContent='ভিডিও ডাউনলোড হচ্ছে...';const res=await fetch(API_BASE+'/clip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:sourceUrlForDraft(draft),start,end})});const data=await res.json();if(!res.ok)throw Error(data.error||'Import failed');if(!data.url)throw Error('Server did not return a video URL');const footageURL=new URL(data.url,API_BASE).href;if(videoBounds().indexOf(slot)<0||slotHasFootage(slot))throw Error('Cut Slot changed during download');const sourceTitle=sourcePlayer?.getVideoData?.()?.title||(draft.provider==='facebook'?'Facebook video':`YouTube video ${draft.id}`);videoClips.push({provider:'local',url:footageURL,start,end,slot,zoom:1,offset:0,sourceUrl:sourceUrlForDraft(draft),sourceId:draft.id||null,sourceTitle,sourceProvider:draft.provider});rememberSourceVideo(draft,sourceTitle);dropPreview=null;render();setPlayhead(slot);saveProject();scheduleBackgroundAudioSync();status.textContent=`${draft.provider==='facebook'?'Facebook':'YouTube'} footage added to Cut Slot`;clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceVideoElement=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');}catch(e){status.textContent=e instanceof TypeError?'Python Server সংযোগ পাওয়া যায়নি। Start.bat চালু করুন।':e.message;}finally{importing=false;$('importVideo').disabled=!clipLocked;}};
+$('closeVideo').onclick=()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceGeneration++;if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceVideoElement=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('captureSourceFrame').style.display='none';$('captureSourceFrame').disabled=true;$('videoStatus').textContent='';$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');};
+$('importVideo').onclick=async()=>{if(restoringProject||importing||!clipLocked||!clipSlot)return;const status=$('videoStatus');try{const draft=parseVideo($('videoLink').value);if(!videoDraft||sourceUrlForDraft(videoDraft)!==sourceUrlForDraft(draft)||!sourceDuration)throw Error('ভিডিও আবার লোড করুন');const start=clipStartTime,end=clipEndTime;if(!(end>start)||end-start>clipSlotLength+.0001)throw Error('Invalid clip range');const slot=clipSlot.t,index=videoBounds().indexOf(slot);if(index<0||slotHasFootage(slot))throw Error('নির্বাচিত Cut Slot আর খালি নেই');if(!confirm('নির্বাচিত ভিডিও অংশটি ডাউনলোড করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;importing=true;$('importVideo').disabled=true;stopPlayback();status.textContent='ভিডিও ডাউনলোড হচ্ছে...';const res=await fetch(API_BASE+'/clip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:sourceUrlForDraft(draft),start,end})});const data=await res.json();if(!res.ok)throw Error(data.error||'Import failed');if(!data.url)throw Error('Server did not return a video URL');const footageURL=new URL(data.url,API_BASE).href;if(videoBounds().indexOf(slot)<0||slotHasFootage(slot))throw Error('Cut Slot changed during download');const sourceTitle=sourcePlayer?.getVideoData?.()?.title||'Facebook video';videoClips.push({provider:'local',url:footageURL,start,end,slot,zoom:1,offset:0,sourceUrl:sourceUrlForDraft(draft),sourceId:draft.id||null,sourceTitle,sourceProvider:draft.provider});rememberSourceVideo(draft,sourceTitle);dropPreview=null;render();setPlayhead(slot);saveProject();scheduleBackgroundAudioSync();status.textContent='Facebook footage added to Cut Slot';clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceVideoElement=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');}catch(e){status.textContent=e instanceof TypeError?'Python Server সংযোগ পাওয়া যায়নি। Start.bat চালু করুন।':e.message;}finally{importing=false;$('importVideo').disabled=!clipLocked;}};
 function paintYTImageFromFB(item,imageIndex,sortedCuts){
  // YT portrait-source layout: keep the FB foreground composition unchanged,
  // scale that complete 1080x1350 layer to 864x1080, and extend a blurred
@@ -2127,7 +2104,7 @@ async function restoreProject(){
   if(state){
    videoClips=state.videoClips||[];textBoxes=(state.textBoxes||[]).map(b=>({slot:b.slot,text:b.text||''}));youtubeHistory=(state.youtubeHistory||[]).map(x=>({...x,provider:x.provider||(x.videoId?'youtube':'facebook')}));
    // Recover history from newer footage records when the explicit history array is absent.
-   for(const v of videoClips){if(v.sourceId&&!youtubeHistory.some(x=>x.videoId===v.sourceId))youtubeHistory.push({videoId:v.sourceId,url:v.sourceUrl||`https://www.youtube.com/watch?v=${v.sourceId}`,title:v.sourceTitle||`YouTube video ${v.sourceId}`});}
+   
    cuts=Array.isArray(state.cuts)?state.cuts:[];duration=Math.max(30,...cuts);
    if(state.audio)setAudio([state.audio],false);
    for(const record of state.images||[]){if(!record.file)continue;addImages([record.file],false,record);const item=images[images.length-1];if(item){item.manual=record.manual;item.canvasStates=record.canvasStates?JSON.parse(JSON.stringify(record.canvasStates)):item.canvasStates;item.focus=record.focus||item.focus;item.transparentCanvas=!!record.transparentCanvas;item.blurRects=record.blurRects||[];}}
@@ -2256,7 +2233,7 @@ function refreshSingleAction(){
  positionActionAtActivePin();
 }
 // After Start is confirmed, show a paused live preview at the End pin.
-// Update the YouTube preview as the End pin is moved, without changing the ruler zoom or pan.
+// Keep the source preview in sync as the End pin is moved, without changing ruler zoom or pan.
 let endPreviewFrame=0;
 function previewEndPinFrame(){
  if(!clipLocked||!sourcePlayer||!sourceDuration)return;
@@ -2341,7 +2318,7 @@ paint();render();renderVideoHistory();restoreProject().then(()=>{if(audioFile)sy
 </script>
 <style>
 
-/* Keep only the YouTube link field visible in the normal workspace. */
+/* Keep the source-video link field visible in the normal workspace. */
 body:not(.source-selecting) #videoPanel>strong,
 body:not(.source-selecting) #sourcePreview,
 body:not(.source-selecting) #confirmVideo,
@@ -2352,6 +2329,8 @@ body:not(.source-selecting) #videoStatus{display:none!important}
 body:not(.source-selecting) #videoPanel>.video-import{display:block!important}
 body:not(.source-selecting) #videoLink{display:block!important;width:100%!important}
 
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 <style>
@@ -2361,6 +2340,8 @@ body:not(.source-selecting) #videoLink{display:block!important;width:100%!import
 #frameCaptureButton{position:absolute!important;transform:none!important;}
 #frameCaptureButton:disabled{opacity:.45;cursor:wait}
 #frameCaptureButton svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 
@@ -2375,6 +2356,8 @@ body:not(.source-selecting) #videoLink{display:block!important;width:100%!import
 .video-clip{transition:width .08s linear!important;}
 .mode-switch button[aria-pressed="true"]{background:#54718f!important;color:#fff!important;border-color:#87a6c9!important;box-shadow:inset 0 0 0 1px #9bb9da55!important;}
 .mode-switch button[aria-pressed="false"]{background:#292e35!important;color:#aeb7c3!important;border-color:#3a414b!important;}
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 
@@ -2388,11 +2371,15 @@ body:not(.source-selecting) #videoLink{display:block!important;width:100%!import
 #tracks .video-resize-handle:active {
   cursor: default !important;
 }
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 <style>
 /* Keep a neutral cursor over all timeline media layers and their handles. */
 .layer-clip,.layer-clip *, .video-resize-handle{cursor:default!important}
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 </body>
@@ -2403,6 +2390,8 @@ body:not(.source-selecting) #videoLink{display:block!important;width:100%!import
 .format-switch button{min-width:42px;padding:6px 12px;background:#292e35;color:#aeb7c3;border:1px solid #3a414b;border-radius:4px;font-size:12px;font-weight:600}
 .format-switch button[aria-pressed="true"]{background:#54718f;color:#fff;border-color:#87a6c9;box-shadow:inset 0 0 0 1px #9bb9da55}
 canvas#stage{height:100%!important;width:auto!important;max-width:100%!important;max-height:100%!important;object-fit:contain!important}
+
+#videoPanel[hidden]{display:none!important}
 </style>
 </html>
 <style>
@@ -2413,6 +2402,8 @@ canvas#stage{height:100%!important;width:auto!important;max-width:100%!important
 #clipTrack input[type=range]{height:76px!important}
 #clipTrack input[type=range]::-webkit-slider-runnable-track{height:76px!important}
 #clipTrack input[type=range]::-moz-range-track{height:76px!important}
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 <style>
@@ -2433,6 +2424,8 @@ canvas#stage{height:100%!important;width:auto!important;max-width:100%!important
 #clipEnd::-moz-range-thumb{background:radial-gradient(circle at 50% 6px,#d6a66e 0 5px,transparent 5.6px),linear-gradient(#d6a66e,#d6a66e) center 12px/1.5px 86px no-repeat!important}
 #confirmVideo.confirm-compact{position:absolute!important;margin:0!important;padding:3px 7px!important;font-size:9px!important;line-height:1.1!important;min-height:0!important;width:max-content!important;border-radius:3px!important;white-space:nowrap!important;box-shadow:none!important}
 
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 <style>
@@ -2454,17 +2447,23 @@ canvas#stage{height:100%!important;width:auto!important;max-width:100%!important
 #clipRuler .tick-label{
   color:rgba(235,239,244,.72)!important;
 }
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 <style>
 #importVideo{display:none!important}
 #confirmVideo.confirm-compact{z-index:20!important;white-space:nowrap!important}
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 <style>
 /* Timeline controls: neutral hover cursor; drag remains available by press-and-hold. */
 #playhead,#playheadGrip{cursor:default!important}
 #playheadGrip:active{cursor:default!important}
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 <style>
@@ -2473,10 +2472,12 @@ canvas#stage{height:100%!important;width:auto!important;max-width:100%!important
 #frameCaptureButton svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 #frameCaptureButton:hover:not(:disabled){background:#3b4c61!important;border-color:#aab8c8!important}
 #frameCaptureButton:disabled{opacity:.45!important;cursor:wait!important}
-#sourcePreview #captureYouTubeFrame{min-height:34px!important;font-size:12px!important;background:#34465d!important;border:1px solid #526b86!important;color:#e8edf4!important}
-#sourcePreview #captureYouTubeFrame:hover:not(:disabled){background:#405773!important}
-#sourcePreview #captureYouTubeFrame:disabled{opacity:.45!important;cursor:wait!important}
+#sourcePreview #captureSourceFrame{min-height:34px!important;font-size:12px!important;background:#34465d!important;border:1px solid #526b86!important;color:#e8edf4!important}
+#sourcePreview #captureSourceFrame:hover:not(:disabled){background:#405773!important}
+#sourcePreview #captureSourceFrame:disabled{opacity:.45!important;cursor:wait!important}
 
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 <style>
@@ -2485,19 +2486,27 @@ canvas#stage{height:100%!important;width:auto!important;max-width:100%!important
 #backgroundAudioStatus {
   display: none !important;
 }
+
+#videoPanel[hidden]{display:none!important}
 </style>
 <style>
 /* Keep the expanded timeline fitted to its grid row. */
 .timeline{min-height:0!important;height:100%!important}
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 <style>
 #blurToolButton{position:absolute!important;z-index:51!important;width:54px!important;height:30px!important;padding:5px 8px!important;display:grid!important;place-items:center!important;border:1px solid #657080!important;border-radius:5px!important;background:rgba(30,34,41,.96)!important;color:#e8edf4!important;font-size:11px!important;cursor:crosshair!important}
 #blurToolButton.active,#blurToolButton[aria-pressed="true"]{background:#8a5d35!important;border-color:#e4b17b!important;color:#fff!important}
 .preview:has(#blurToolButton[aria-pressed="true"]){cursor:crosshair!important}
+
+#videoPanel[hidden]{display:none!important}
 </style>
 
 <style>
 /* Text timeline layers use the same stable selection model as image/video layers. */
 #textTrack .text-clip.layer-clip{cursor:default!important}
+
+#videoPanel[hidden]{display:none!important}
 </style>
