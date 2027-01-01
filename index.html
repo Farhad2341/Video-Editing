@@ -471,6 +471,9 @@ function imageAnimationPreset(index,item,format=canvasFormat){
 let dropPreview=null, editItem=null, drag=null;
 const entrySeconds=0.50;
 let overlayImage=null, overlayURL="", overlayOpacity=.10, overlayVersion=0;
+// Animated channel logo is loaded from the same persistent Elements folder.
+// It is deliberately not represented as a timeline clip or track.
+let channelLogoVideo=null,channelLogoURL='',channelLogoDuration=0,channelLogoLoadVersion=0;
 // FB and YT share media and timeline data, but keep independent canvas edits.
 let canvasFormat="FB";
 let canvasSettings={FB:{overlayOpacity:.10},YT:{overlayOpacity:.10}};
@@ -1807,7 +1810,7 @@ function paintTextLayer(){
  });
  ctx.restore();
 }
-function paint(){paintBase();applyBlurRegions();paintTextLayer();}
+function paint(){paintBase();applyBlurRegions();paintTextLayer();drawAnimatedChannelLogo();}
 preview.addEventListener('pointerdown',e=>{
  if(!blurMode||e.button!==0)return;const r=stage.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
  const target=activeBlurTarget();if(!target)return;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
@@ -2135,6 +2138,55 @@ function showOverlay(file,save){
 let opacityTouched=false;
 function setOverlayOpacity(value){overlayOpacity=value/100;activeCanvasSettings().overlayOpacity=overlayOpacity;$('overlayOpacity').value=String(value);$('overlayValue').textContent=value+'%';paint();overlayStore('canvasSettings',canvasSettings).catch(overlaySaveError);}
 // Elements folder: use the persistent File System Access directory handle and always read Overlay.png.
+async function loadChannelLogoFromFolder(handle){
+ if(!handle)return false;
+ const version=++channelLogoLoadVersion;
+ try{
+  const logoHandle=await handle.getFileHandle('logo.mov');
+  const file=await logoHandle.getFile();
+  const url=URL.createObjectURL(file);
+  const video=document.createElement('video');
+  video.muted=true;video.playsInline=true;video.loop=true;video.preload='auto';video.src=url;
+  await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(new Error('logo.mov metadata load timeout')),12000);
+   video.addEventListener('loadedmetadata',()=>{clearTimeout(timer);resolve();},{once:true});
+   video.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('এই ব্রাউজার logo.mov-এর codec decode করতে পারছে না।'));},{once:true});
+  });
+  if(version!==channelLogoLoadVersion){URL.revokeObjectURL(url);return false;}
+  if(channelLogoVideo){channelLogoVideo.pause();channelLogoVideo.removeAttribute('src');channelLogoVideo.load();}
+  if(channelLogoURL)URL.revokeObjectURL(channelLogoURL);
+  channelLogoVideo=video;channelLogoURL=url;channelLogoDuration=Number(video.duration)||0;
+  video.addEventListener('loadeddata',paint);video.addEventListener('seeked',paint);
+  video.addEventListener('error',()=>console.warn('Animated logo codec is not supported by this browser.'));
+  paint();
+  return true;
+ }catch(err){
+  console.warn('Elements logo.mov was not loaded:',err.message||err);
+  return false;
+ }
+}
+function syncChannelLogoPlayback(){
+ const v=channelLogoVideo;
+ if(!v||!Number.isFinite(v.duration)||v.duration<=0)return;
+ const target=((Math.max(0,currentTime)%v.duration)+v.duration)%v.duration;
+ if(Math.abs(v.currentTime-target)>.16&&!v.seeking){
+  try{v.currentTime=target;}catch(e){}
+ }
+ if(isPlaying){if(v.paused)v.play().catch(()=>{});}
+ else if(!v.paused)v.pause();
+}
+function drawAnimatedChannelLogo(){
+ const v=channelLogoVideo;
+ if(!v||v.readyState<2||!v.videoWidth||!v.videoHeight)return;
+ syncChannelLogoPlayback();
+ // Scale with the active canvas dimensions while preserving the logo aspect ratio.
+ const maxW=stage.width*.24,maxH=stage.height*.18;
+ const scale=Math.min(maxW/v.videoWidth,maxH/v.videoHeight);
+ const w=v.videoWidth*scale,h=v.videoHeight*scale;
+ ctx.save();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+ ctx.drawImage(v,(stage.width-w)/2,(stage.height-h)/2,w,h);
+ ctx.restore();
+}
 async function loadOverlayFromFolder(handle,saveStatus=true){
  if(!handle)return false;
  try{
@@ -2147,6 +2199,8 @@ async function loadOverlayFromFolder(handle,saveStatus=true){
   showOverlay(file,false);
   $('overlayName').textContent='Overlay.png · '+(handle.name||'Selected folder');
   if(saveStatus)$('overlayName').title='Overlay.png এই ফোল্ডার থেকে ব্যবহার হচ্ছে। ফোল্ডারের পাথ সংরক্ষিত আছে।';
+  // logo.mov is optional. If present, load it as a hidden canvas overlay.
+  await loadChannelLogoFromFolder(handle);
   return true;
  }catch(err){$('overlayName').textContent=err.message||'Overlay.png পাওয়া যায়নি';$('overlayName').title=err.message||'';return false;}
 }
