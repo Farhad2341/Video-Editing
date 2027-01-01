@@ -639,21 +639,18 @@ let videoClips=[], videoDraft=null, videoKey='';
 let youtubeHistory=[];
 let vf=$('videoFrame');
 function parseVideo(raw){
- const text=String(raw||'').trim();
- // Accept a pasted URL even when it has no scheme or contains surrounding text.
- const match=text.match(/https?:\/\/[^\s<>"']+|(?:www\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com|facebook\.com|fb\.watch)\/[^\s<>"']+/i);
- if(!match)throw Error('একটি সঠিক YouTube বা Facebook ভিডিও লিংক পেস্ট করুন।');
- let value=match[0].replace(/[),.!?]+$/,'');
- if(!/^https?:\/\//i.test(value))value='https://'+value;
- let u;try{u=new URL(value);}catch(_){throw Error('ভিডিও লিংকটি সঠিক নয়।');}
- const h=u.hostname.toLowerCase().replace(/^www\./,'');let id;
- if(h==='youtu.be')id=u.pathname.split('/').filter(Boolean)[0];
- else if(h==='youtube.com'||h.endsWith('.youtube.com')||h==='youtube-nocookie.com'||h.endsWith('.youtube-nocookie.com')){
-  id=u.searchParams.get('v')||u.pathname.match(/^\/(?:shorts|embed|live|v)\/([^/?]+)/i)?.[1];
+ const value=String(raw||'').trim();
+ if(!value)throw Error('YouTube বা Facebook ভিডিও লিংক পেস্ট করুন।');
+ const u=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value)?value:'https://'+value);
+ const h=u.hostname.toLowerCase().replace(/^www\./,'');
+ let id='';
+ if(h==='youtu.be')id=u.pathname.split('/').filter(Boolean)[0]||'';
+ else if(['youtube.com','m.youtube.com','music.youtube.com','youtube-nocookie.com'].includes(h)){
+  id=u.searchParams.get('v')||u.pathname.match(/^\/(?:shorts|embed|live|v)\/([^/?]+)/i)?.[1]||'';
  }
- if(id){id=id.split(/[?&#]/)[0];if(/^[\w-]{11}$/.test(id))return {provider:'youtube',id};}
- if((h==='facebook.com'||h.endsWith('.facebook.com')||h==='fb.watch')&&u.protocol==='https:')return {provider:'facebook',url:u.href};
- throw Error('এই লিংকটি সমর্থিত নয়। YouTube watch, Shorts, youtu.be অথবা Facebook ভিডিও লিংক দিন।');
+ if(id&&/^[\w-]{11}$/.test(id))return {provider:'youtube',id};
+ if(['facebook.com','m.facebook.com','fb.watch'].includes(h)&&u.protocol==='https:')return {provider:'facebook',url:u.href};
+ throw Error('এই লিংকটি সাপোর্ট হচ্ছে না। সম্পূর্ণ YouTube URL পেস্ট করুন।');
 }
 function renderVideoHistory(){
  const root=$('videoHistory');if(!root)return;root.replaceChildren();
@@ -1173,7 +1170,7 @@ function activateSourceTimeline(durationValue,generation){
 
 let clipStartTime=0, clipEndTime=0, clipLocked=false, clipSlot=null, clipSlotLength=0, clipZoomFactor=1, clipViewStart=0, clipViewEnd=0, clipViewCenter=null, sourceObservedTime=0;
 let clipPanFrame=0, clipPanTargetCenter=null, clipPointerActive=false, clipSeekHoldUntil=0;
-const ytReady=new Promise((resolve,reject)=>{if(window.YT?.Player){resolve();return;}window.onYouTubeIframeAPIReady=resolve;const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>reject(Error('YouTube preview unavailable'));document.head.append(script);});
+const ytReady=new Promise((resolve,reject)=>{if(window.YT?.Player){resolve();return;}window.onYouTubeIframeAPIReady=resolve;const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>reject(Error('YouTube Preview API লোড হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন এবং localhost থেকে HTML চালান।'));document.head.append(script);});
 ytReady.catch(()=>{});
 function emptySlots(){const b=videoBounds();return b.slice(0,-1).map((t,i)=>({t,end:b[i+1],i})).filter(x=>!slotHasFootage(x.t));}
 function formatSourceTime(seconds){const s=Math.max(0,seconds),m=Math.floor(s/60),r=s-m*60;return String(m).padStart(2,'0')+':'+r.toFixed(3).padStart(6,'0');}
@@ -1251,6 +1248,7 @@ document.addEventListener('keydown',e=>{if(!document.body.classList.contains('so
 window.addEventListener('resize',()=>{if(sourceDuration)renderClipControls();});
 async function loadSource(){
  const generation=++sourceGeneration;
+ document.body.classList.add('source-selecting');
  clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceDuration=0;videoDraft=null;sourceKind='youtube';sourceMediaUrl='';
  resetClipEditor();
  if(sourcePlayer){sourcePlayer.destroy();sourcePlayer=null;}
@@ -1288,11 +1286,10 @@ async function loadSource(){
     if(d>0){clearInterval(sourceTimer);$('captureYouTubeFrame').style.display='block';$('captureYouTubeFrame').disabled=false;activateSourceTimeline(d,generation);}
     else if(++tries>80){clearInterval(sourceTimer);$('videoStatus').textContent='ভিডিওর দৈর্ঘ্য পাওয়া যায়নি।';}
    },250);
-  },onError:(event)=>{if(generation===sourceGeneration){clearInterval(sourceTimer);const code=event?.data;const messages={2:'YouTube লিংক বা Video ID সঠিক নয়।',5:'এই ব্রাউজারে ভিডিওটি চালানো যাচ্ছে না। Chrome/Edge আপডেট করে চেষ্টা করুন।',100:'ভিডিওটি মুছে ফেলা হয়েছে অথবা Private করা আছে।',101:'ভিডিওটির মালিক অন্য ওয়েবসাইটে Embed/Preview বন্ধ রেখেছেন।',150:'ভিডিওটির মালিক অন্য ওয়েবসাইটে Embed/Preview বন্ধ রেখেছেন।',153:'YouTube Referrer তথ্য পাচ্ছে না। HTML ফাইলটি সরাসরি file:// দিয়ে না খুলে localhost/HTTP সার্ভার থেকে চালান।'};$('videoStatus').textContent=messages[code]||`YouTube preview unavailable (Error ${code??'unknown'}). লিংকটি public এবং embedding enabled কি না পরীক্ষা করুন।`;}}}});
+  },onError:()=>{if(generation===sourceGeneration){clearInterval(sourceTimer);$('videoStatus').textContent='YouTube preview unavailable or embedding disabled.';}}}});
  }catch(e){if(generation===sourceGeneration)$('videoStatus').textContent=e.message||'ভিডিও লোড করা যায়নি।';}
 }
 $('videoLink').addEventListener('input',()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceDuration=0;resetClipEditor();sourceDebounce=setTimeout(loadSource,450);});
-$('videoLink').addEventListener('paste',()=>{clearTimeout(sourceDebounce);setTimeout(()=>{sourceDuration=0;loadSource();},80);});
 $('confirmVideo').onclick=()=>{if(!sourceDuration||!clipSlot||importing)return;clipLocked=true;clipEndTime=clipStartTime+clipSlotLength;sourcePlayer?.pauseVideo();syncClip(false);$('videoStatus').textContent='Start locked. End marker বামে সরিয়ে ক্লিপ ছোট করুন, তারপর ইমপোর্ট চাপুন।';};
 $('closeVideo').onclick=()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceGeneration++;if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceVideoElement=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('captureYouTubeFrame').style.display='none';$('captureYouTubeFrame').disabled=true;$('videoStatus').textContent='';$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');};
 $('importVideo').onclick=async()=>{if(restoringProject||importing||!clipLocked||!clipSlot)return;const status=$('videoStatus');try{const draft=parseVideo($('videoLink').value);if(!videoDraft||sourceUrlForDraft(videoDraft)!==sourceUrlForDraft(draft)||!sourceDuration)throw Error('ভিডিও আবার লোড করুন');const start=clipStartTime,end=clipEndTime;if(!(end>start)||end-start>clipSlotLength+.0001)throw Error('Invalid clip range');const slot=clipSlot.t,index=videoBounds().indexOf(slot);if(index<0||slotHasFootage(slot))throw Error('নির্বাচিত Cut Slot আর খালি নেই');if(!confirm('নির্বাচিত ভিডিও অংশটি ডাউনলোড করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;importing=true;$('importVideo').disabled=true;stopPlayback();status.textContent='ভিডিও ডাউনলোড হচ্ছে...';const res=await fetch(API_BASE+'/clip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:sourceUrlForDraft(draft),start,end})});const data=await res.json();if(!res.ok)throw Error(data.error||'Import failed');if(!data.url)throw Error('Server did not return a video URL');const footageURL=new URL(data.url,API_BASE).href;if(videoBounds().indexOf(slot)<0||slotHasFootage(slot))throw Error('Cut Slot changed during download');const sourceTitle=sourcePlayer?.getVideoData?.()?.title||(draft.provider==='facebook'?'Facebook video':`YouTube video ${draft.id}`);videoClips.push({provider:'local',url:footageURL,start,end,slot,zoom:1,offset:0,sourceUrl:sourceUrlForDraft(draft),sourceId:draft.id||null,sourceTitle,sourceProvider:draft.provider});rememberSourceVideo(draft,sourceTitle);dropPreview=null;render();setPlayhead(slot);saveProject();scheduleBackgroundAudioSync();status.textContent=`${draft.provider==='facebook'?'Facebook':'YouTube'} footage added to Cut Slot`;clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceVideoElement=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');}catch(e){status.textContent=e instanceof TypeError?'Python Server সংযোগ পাওয়া যায়নি। Start.bat চালু করুন।':e.message;}finally{importing=false;$('importVideo').disabled=!clipLocked;}};
