@@ -366,7 +366,11 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 #footagePreview{position:absolute;inset:0;z-index:100;background:#17191d;display:flex;flex-direction:column;padding:8px;gap:6px;box-sizing:border-box}
 #footagePreview[hidden]{display:none!important}#footagePreview .fp-screen{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000}#footagePreview canvas{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;position:static;aspect-ratio:auto;border:0}#footagePreview .fp-controls{display:flex;align-items:center;gap:5px;flex-wrap:wrap}#footagePreview input{width:100%;min-width:0}#footagePreview button{cursor:pointer}#fpStatus{font-size:11px;color:#ddd}
 </style>
-<style>#footagePreview{inset:auto!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%);height:auto!important;max-width:calc(100% - 16px);background:var(--ui-panel,#17191d);padding:0!important;overflow:visible}#footagePreview .fp-screen{flex:none!important;background:transparent!important;display:block!important}#footagePreview canvas{max-height:none!important;max-width:100%!important}#footagePreview .fp-controls{justify-content:center}#footagePreview #fpStatus:empty{display:none}.preview:has(#footagePreview:not([hidden])) #frameCaptureButton{z-index:110!important}</style></head>
+<style>#footagePreview{inset:auto!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%);height:auto!important;max-width:calc(100% - 16px);background:var(--ui-panel,#17191d);padding:0!important;overflow:visible}#footagePreview .fp-screen{flex:none!important;background:transparent!important;display:block!important}#footagePreview canvas{max-height:none!important;max-width:100%!important}#footagePreview .fp-controls{justify-content:center}#footagePreview #fpStatus:empty{display:none}.preview:has(#footagePreview:not([hidden])) #frameCaptureButton{z-index:110!important}</style><style>
+.preview.footage-preview-active #stage,.preview.footage-preview-active #videoFrame,.preview.footage-preview-active #cropGhost,.preview.footage-preview-active #cropDone,.preview.footage-preview-active .main-canvas-media{visibility:hidden!important;pointer-events:none!important}
+.preview.reset-dim{opacity:.35}#resetConfirmDialog{background:#20242b;color:#eee;border:1px solid #58616d;border-radius:8px;padding:18px 24px;min-width:220px;text-align:center}#resetConfirmDialog::backdrop{background:rgba(0,0,0,.25)}#resetConfirmDialog div{display:flex;justify-content:center;gap:12px}#resetConfirmDialog button{min-width:70px;padding:7px 12px}
+</style>
+</head>
 <body>
 <div class="app">
  <div class="top">
@@ -402,7 +406,7 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
  </div>
  <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
  <section class="timeline">
-  <div class="timeline-head"><button id="playToggle">▶ Play</button><button id="backgroundAudioToggle" class="secondary" type="button">▶ Background Audio</button><span id="backgroundAudioStatus" class="hint">Audio queue ready</span><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">কাট পয়েন্ট ফাইল আপলোড</button><button id="addTextBoxes" class="secondary" type="button">Add box</button><button id="resetProject" class="secondary" style="margin-left:auto;color:#ffb6b6">↻ Reset</button></div>
+  <div class="timeline-head"><button id="playToggle">▶ Play</button><button id="backgroundAudioToggle" class="secondary" type="button">▶ Background Audio</button><span id="backgroundAudioStatus" class="hint">Audio queue ready</span><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">Up cut point</button><button id="addTextBoxes" class="secondary" type="button">Add box</button><button id="resetProject" class="secondary" style="margin-left:auto;color:#ffb6b6">↻ Reset</button></div>
   <div class="track-area" id="trackArea" tabindex="0" aria-label="Timeline workspace">
    <div class="ruler" id="ruler"></div>
    <div class="tracks" id="tracks">
@@ -888,9 +892,9 @@ document.addEventListener('keydown',e=>{if((e.key!=='Delete'&&e.key!=='Backspace
 function videoBounds(){return [0,...cuts.filter(x=>x>0&&x<duration).sort((a,b)=>a-b),duration];}
 const players=new Map();
 let activeVideo=null, videoEditing=null, videoDrag=null;
-const mask=document.createElement('div');
+const mask=document.createElement('div');mask.classList.add("main-canvas-media");
 Object.assign(mask.style,{position:'absolute',overflow:'hidden',background:'#000',zIndex:4,pointerEvents:'none',display:'none'});preview.append(mask);
-const videoGhost=document.createElement('canvas');
+const videoGhost=document.createElement('canvas');videoGhost.classList.add('main-canvas-media');
 Object.assign(videoGhost.style,{position:'absolute',zIndex:1,opacity:'.28',display:'none',pointerEvents:'none'});preview.append(videoGhost);
 function clearVideoGhost(){videoGhost.style.display='none';stage.style.outline='';}
 const hit=document.createElement('div');Object.assign(hit.style,{position:'absolute',inset:'0',zIndex:9,pointerEvents:'auto',touchAction:'none'});mask.append(hit);
@@ -2187,15 +2191,20 @@ async function restoreProject(){
   }
  }catch(e){projectError();}finally{restoringProject=false;$('resetProject').disabled=false;lastHistorySnapshot=projectState();const savedFormat=await overlayStore('canvasFormat').catch(()=>null);if(savedFormat==='FB'||savedFormat==='YT')setCanvasFormat(savedFormat,false);else setCanvasFormat('FB',false);}
 }
+function confirmProjectReset(){
+ const d=document.createElement('dialog');d.id='resetConfirmDialog';d.innerHTML='<p>Reset all files and layers?</p><div><button type="button" data-answer="yes">Yes</button><button type="button" data-answer="no">No</button></div>';document.body.append(d);preview.classList.add('reset-dim');
+ return new Promise(resolve=>{let done=false;const finish=value=>{if(done)return;done=true;preview.classList.remove('reset-dim');d.close();d.remove();resolve(value);};d.querySelector('[data-answer=yes]').onclick=()=>finish(true);d.querySelector('[data-answer=no]').onclick=()=>finish(false);d.addEventListener('cancel',e=>{e.preventDefault();finish(false);});d.showModal();d.querySelector('[data-answer=no]').focus();});
+}
 $('resetProject').onclick=async()=>{
  if(restoringProject||importing)return;
- if(!confirm('Reset project? Audio, timeline images and cut points will be cleared. Overlay settings will remain.'))return;
+ if(!await confirmProjectReset())return;
+ closeFootagePreview();
  stopPlayback();endCrop();audio.onloadedmetadata=null;audio.removeAttribute('src');audio.load();
  if(audioURL)URL.revokeObjectURL(audioURL);audioURL='';audioFile=null;
  for(const item of images)URL.revokeObjectURL(item.url);
  for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();images=[];selectedLayer=null;selectedTextLayer=null;textBoxes=[];activeTextBox=null;cuts=[];videoClips=[];videoDraft=null;hideVideo();dropPreview=null;duration=30;currentTime=0;youtubeHistory=[];renderVideoHistory();undoStack=[];redoStack=[];lastHistorySnapshot=null;bgAudioEnabled=false;window.__bgAudioSourceReady=false;syncBackgroundAudioQueue(false);
  $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';$('imageName').textContent='ইমেজ দিন বা ক্লিক করুন';$('cutText').value='';
- stopTimelineScroll();trackArea.scrollLeft=0;render();saveProject();
+ stopTimelineScroll();trackArea.scrollLeft=0;overlayVersion++;if(overlayURL)URL.revokeObjectURL(overlayURL);overlayURL='';overlayImage=null;$('overlayName').textContent='Upload image';$('textInputArea').value='';scriptArea.value='';for(const input of document.querySelectorAll('input[type=file]'))input.value='';renderFootageBox();render();saveProject();await projectQueue;await overlayStore('image',null).catch(overlaySaveError);
 };
 $('resetProject').disabled=true;
 bindDrop($('audioDrop'),audioInput,files=>{if(!restoringProject)setAudio(files);});
@@ -2415,8 +2424,8 @@ const fpVideo=document.createElement('video');fpVideo.preload='auto';fpVideo.pla
 const fpCanvas=$('fpCanvas'),fpCtx=fpCanvas.getContext('2d'),fpSeek=$('fpSeek');let fpClip=null,fpRaf=0;
 function fpDraw(){if(fp.hidden||fpVideo.readyState<2)return;if(fpCanvas.width!==fpVideo.videoWidth||fpCanvas.height!==fpVideo.videoHeight){fpCanvas.width=fpVideo.videoWidth;fpCanvas.height=fpVideo.videoHeight;}fpCtx.drawImage(fpVideo,0,0);fpSeek.value=fpVideo.currentTime;$('fpTime').textContent=fpVideo.currentTime.toFixed(2)+'s / '+fpVideo.duration.toFixed(2)+'s';}
 function fpLoop(){fpDraw();if(!fp.hidden&&!fpVideo.paused)fpRaf=requestAnimationFrame(fpLoop);}
-function closeFootagePreview(){fp.hidden=true;fpVideo.pause();cancelAnimationFrame(fpRaf);fpVideo.removeAttribute('src');fpVideo.load();fpClip=null;}
-function openFootagePreview(v){if(v.provider!=='local'||!v.url){$('videoStatus').textContent='Local footage required for source preview';return;}stopPlayback();closeFootagePreview();fpClip=v;fp.hidden=false;fpSeek.max=0;fpSeek.value=0;fpCanvas.width=1;fpCanvas.height=1;$('fpStatus').textContent='Loading footage…';fpVideo.src=v.url;fpVideo.load();}
+function closeFootagePreview(){preview.classList.remove('footage-preview-active');fp.hidden=true;fpVideo.pause();cancelAnimationFrame(fpRaf);fpVideo.removeAttribute('src');fpVideo.load();fpClip=null;}
+function openFootagePreview(v){if(v.provider!=='local'||!v.url){$('videoStatus').textContent='Local footage required for source preview';return;}stopPlayback();closeFootagePreview();fpClip=v;fp.hidden=false;preview.classList.add('footage-preview-active');fpSeek.max=0;fpSeek.value=0;fpCanvas.width=1;fpCanvas.height=1;$('fpStatus').textContent='Loading footage…';fpVideo.src=v.url;fpVideo.load();}
 fpVideo.addEventListener('loadedmetadata',()=>{if(fp.hidden)return;fpSeek.max=Number.isFinite(fpVideo.duration)?fpVideo.duration:0;$('fpStatus').textContent='';fpResize();});
 for(const event of ['loadeddata','seeked','timeupdate'])fpVideo.addEventListener(event,fpDraw);
 fpVideo.addEventListener('error',()=>{if(!fp.hidden)$('fpStatus').textContent='Footage could not be loaded.';});
