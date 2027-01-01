@@ -31,7 +31,7 @@ button{background:#77df91;color:#102016;border:0;border-radius:7px;padding:9px 1
 .hint{font-size:11px;color:#91a394}
 audio{display:none}
 #cropGhost{position:absolute;pointer-events:none;opacity:.28;max-width:none;max-height:none;z-index:1;display:none;user-select:none}
-#stage{position:relative;z-index:2;touch-action:none}
+#stage{position:relative;z-index:10!important;touch-action:none}
 .preview.editing #stage{cursor:grab;outline:2px solid #77df91}
 .preview.editing #stage:active{cursor:grabbing}
 .preview.editing #cropGhost{display:block;pointer-events:auto;cursor:grab;touch-action:none}
@@ -2179,30 +2179,40 @@ function drawAnimatedChannelLogo(){
  const v=channelLogoVideo;
  if(!v||v.readyState<2||!v.videoWidth||!v.videoHeight)return;
  syncChannelLogoPlayback();
- // Scale with the active canvas dimensions while preserving the logo aspect ratio.
+ // Final canvas pass: the channel logo is composited above footage, overlays,
+ // blur effects, images and text, without creating a visible timeline track.
  const maxW=stage.width*.24,maxH=stage.height*.18;
  const scale=Math.min(maxW/v.videoWidth,maxH/v.videoHeight);
  const w=v.videoWidth*scale,h=v.videoHeight*scale;
- ctx.save();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+ ctx.save();
+ ctx.globalAlpha=1;
+ ctx.globalCompositeOperation='source-over';
+ ctx.filter='none';
+ ctx.shadowColor='transparent';ctx.shadowBlur=0;
  ctx.drawImage(v,(stage.width-w)/2,(stage.height-h)/2,w,h);
  ctx.restore();
 }
 async function loadOverlayFromFolder(handle,saveStatus=true){
  if(!handle)return false;
+ let permission=await handle.queryPermission({mode:'read'});
+ if(permission!=='granted')permission=await handle.requestPermission({mode:'read'});
+ if(permission!=='granted')throw new Error('ফোল্ডার access permission পাওয়া যায়নি। Elements file-এ ক্লিক করে আবার ফোল্ডার নির্বাচন করুন।');
+ let loadedAny=false;
+ // Load the animated logo independently: a missing Overlay.png must never prevent logo.mov from loading.
  try{
-  let permission=await handle.queryPermission({mode:'read'});
-  if(permission!=='granted')permission=await handle.requestPermission({mode:'read'});
-  if(permission!=='granted')throw new Error('ফোল্ডার access permission পাওয়া যায়নি। Elements file-এ ক্লিক করে আবার ফোল্ডার নির্বাচন করুন।');
+  const logoLoaded=await loadChannelLogoFromFolder(handle);
+  loadedAny=loadedAny||logoLoaded;
+ }catch(err){console.warn('Animated channel logo could not be loaded:',err);}
+ try{
   const fileHandle=await handle.getFileHandle('Overlay.png');
   const file=await fileHandle.getFile();
   if(!file.type.startsWith('image/')&&!/\.png$/i.test(file.name))throw new Error('নির্বাচিত ফোল্ডারে বৈধ Overlay.png পাওয়া যায়নি।');
-  showOverlay(file,false);
+  showOverlay(file,false);loadedAny=true;
   $('overlayName').textContent='Overlay.png · '+(handle.name||'Selected folder');
   if(saveStatus)$('overlayName').title='Overlay.png এই ফোল্ডার থেকে ব্যবহার হচ্ছে। ফোল্ডারের পাথ সংরক্ষিত আছে।';
-  // logo.mov is optional. If present, load it as a hidden canvas overlay.
-  await loadChannelLogoFromFolder(handle);
-  return true;
- }catch(err){$('overlayName').textContent=err.message||'Overlay.png পাওয়া যায়নি';$('overlayName').title=err.message||'';return false;}
+ }catch(err){console.info('Overlay.png not loaded:',err.message||err);}
+ if(!loadedAny){$('overlayName').title='এই ফোল্ডারে Overlay.png বা সমর্থিত logo.mov পাওয়া যায়নি।';return false;}
+ return true;
 }
 async function chooseElementsFolder(){
  if(!window.showDirectoryPicker){alert('এই ব্রাউজারে PC folder access সমর্থিত নয়। Chrome/Edge-এর সাম্প্রতিক সংস্করণে চালান।');return;}
