@@ -2382,6 +2382,61 @@ body:not(.source-selecting) #videoLink{display:block!important;width:100%!import
 .layer-clip,.layer-clip *, .video-resize-handle{cursor:default!important}
 </style>
 
+
+<style id="remove-external-video-link-feature">
+/* Remove the YouTube/Facebook link import, source preview, and trim panel.
+   Keep its legacy DOM hidden so the remaining timeline code stays compatible. */
+#videoPanel,
+#videoResizer {
+  display: none !important;
+}
+
+/* Reflow the original workspace into the space freed by the removed panel. */
+.app {
+  grid-template-columns: minmax(0, 1fr) 150px !important;
+}
+.preview {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+}
+#rightTools {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+}
+.timeline {
+  grid-column: 1 / 3 !important;
+  grid-row: 2 !important;
+}
+@media (max-width: 850px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr) 112px !important;
+  }
+  .preview {
+    grid-column: 1 !important;
+  }
+  #rightTools {
+    grid-column: 2 !important;
+  }
+  .timeline {
+    grid-column: 1 / 3 !important;
+  }
+}
+@media (max-width: 700px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr) 100px !important;
+  }
+  .preview {
+    grid-column: 1 !important;
+  }
+  #rightTools {
+    grid-column: 2 !important;
+  }
+  .timeline {
+    grid-column: 1 / 3 !important;
+  }
+}
+</style>
+
 </body>
 
 <style>
