@@ -350,7 +350,7 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 <body>
 <div class="app">
  <div class="top">
-  <div class="video-import video-panel" id="videoPanel"><strong>Video Clip Import</strong><div class="video-import"><input id="videoLink" placeholder="YouTube বা Facebook লিংক পেস্ট করুন"><div id="videoHistory" aria-label="Previously used YouTube videos"></div><div id="sourcePreview" style="position:relative;width:100%;aspect-ratio:16/9;background:#000"><button id="captureYouTubeFrame" type="button" class="secondary" disabled>Capture Frame (PNG)</button></div><button id="confirmVideo" class="confirm-compact" disabled>Confirm Selection</button><div id="clipEditor" class="clip-editor"><div id="clipRuler" class="clip-ruler"></div><div id="clipTrack" class="clip-track"><div id="clipSelectedRange"></div><input id="clipStart" type="range" min="0" max="0" step="0.001" value="0" aria-label="Start pin"><input id="clipEnd" type="range" min="0" max="0" step="0.001" value="0" aria-label="End pin"></div></div><button id="importVideo" class="secondary" style="display:none" disabled>ইমপোর্ট</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div>
+  <div class="video-import video-panel" id="videoPanel"><div class="video-import" style="display:none!important" aria-hidden="true"><input id="videoLink" placeholder="YouTube বা Facebook লিংক পেস্ট করুন"><div id="videoHistory" aria-label="Previously used YouTube videos"></div><div id="sourcePreview" style="position:relative;width:100%;aspect-ratio:16/9;background:#000"><button id="captureYouTubeFrame" type="button" class="secondary" disabled>Capture Frame (PNG)</button></div><button id="confirmVideo" class="confirm-compact" disabled>Confirm Selection</button><div id="clipEditor" class="clip-editor"><div id="clipRuler" class="clip-ruler"></div><div id="clipTrack" class="clip-track"><div id="clipSelectedRange"></div><input id="clipStart" type="range" min="0" max="0" step="0.001" value="0" aria-label="Start pin"><input id="clipEnd" type="range" min="0" max="0" step="0.001" value="0" aria-label="End pin"></div></div><button id="importVideo" class="secondary" style="display:none" disabled>ইমপোর্ট</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div>
    <section id="textEditorPanel" aria-label="Text layer editor">
     <div class="text-editor-controls"><button id="textInputTab" type="button" aria-pressed="true">Text Input</button><button id="scriptTab" type="button" aria-pressed="false">Script</button></div>
     <div id="textInputPane"><textarea id="textInputArea" placeholder="এখানে লেখা পেস্ট করুন..."></textarea></div>
@@ -2380,61 +2380,6 @@ body:not(.source-selecting) #videoLink{display:block!important;width:100%!import
 <style>
 /* Keep a neutral cursor over all timeline media layers and their handles. */
 .layer-clip,.layer-clip *, .video-resize-handle{cursor:default!important}
-</style>
-
-
-<style id="remove-external-video-link-feature">
-/* Remove the YouTube/Facebook link import, source preview, and trim panel.
-   Keep its legacy DOM hidden so the remaining timeline code stays compatible. */
-#videoPanel,
-#videoResizer {
-  display: none !important;
-}
-
-/* Reflow the original workspace into the space freed by the removed panel. */
-.app {
-  grid-template-columns: minmax(0, 1fr) 150px !important;
-}
-.preview {
-  grid-column: 1 !important;
-  grid-row: 1 !important;
-}
-#rightTools {
-  grid-column: 2 !important;
-  grid-row: 1 !important;
-}
-.timeline {
-  grid-column: 1 / 3 !important;
-  grid-row: 2 !important;
-}
-@media (max-width: 850px) {
-  .app {
-    grid-template-columns: minmax(0, 1fr) 112px !important;
-  }
-  .preview {
-    grid-column: 1 !important;
-  }
-  #rightTools {
-    grid-column: 2 !important;
-  }
-  .timeline {
-    grid-column: 1 / 3 !important;
-  }
-}
-@media (max-width: 700px) {
-  .app {
-    grid-template-columns: minmax(0, 1fr) 100px !important;
-  }
-  .preview {
-    grid-column: 1 !important;
-  }
-  #rightTools {
-    grid-column: 2 !important;
-  }
-  .timeline {
-    grid-column: 1 / 3 !important;
-  }
-}
 </style>
 
 </body>
