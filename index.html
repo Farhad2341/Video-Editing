@@ -406,7 +406,7 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
  </div>
  <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
  <section class="timeline">
-  <div class="timeline-head"><button id="playToggle">▶ Play</button><button id="backgroundAudioToggle" class="secondary" type="button">▶ Background Audio</button><span id="backgroundAudioStatus" class="hint">Audio queue ready</span><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">Up cut point</button><button id="addTextBoxes" class="secondary" type="button">Add box</button><button id="resetProject" class="secondary" style="margin-left:auto;color:#ffb6b6">↻ Reset</button></div>
+  <div class="timeline-head"><button id="playToggle">▶ Play</button><button id="backgroundAudioToggle" class="secondary" type="button">▶ Background Audio</button><span id="backgroundAudioStatus" class="hint">Audio queue ready</span><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">Up cut point</button><button id="addTextBoxes" class="secondary" type="button">Add box</button><button id="addCutPoint" class="secondary" type="button" title="Shortcut: M">Add cut point</button><button id="resetProject" class="secondary" style="margin-left:auto;color:#ffb6b6">↻ Reset</button></div>
   <div class="track-area" id="trackArea" tabindex="0" aria-label="Timeline workspace">
    <div class="ruler" id="ruler"></div>
    <div class="tracks" id="tracks">
@@ -944,13 +944,13 @@ function positionFrameCamera(){
  const left=Math.min(preview.clientWidth-38,Math.max(4,sr.right-pr.left+7));
  const top=Math.min(preview.clientHeight-38,Math.max(4,sr.bottom-pr.top-36));
  frameCaptureButton.style.left=left+'px';frameCaptureButton.style.top=top+'px';
- blurButton.style.left=Math.min(preview.clientWidth-60,left)+'px';blurButton.style.top=Math.max(4,top-36)+'px';
+ blurButton.style.left=left+'px';blurButton.style.top=Math.max(4,top-36)+'px';
 }
 positionFrameCamera();new ResizeObserver(positionFrameCamera).observe(preview);window.addEventListener('resize',positionFrameCamera);
 function showFrameCapture(v){hoveredCaptureVideo=v;}
 function scheduleHideFrameCapture(v){/* camera remains visible; hover only selects the source clip */}
 frameCaptureButton.style.display='grid';blurButton.style.display='grid';
-blurButton.addEventListener('click',()=>{blurMode=!blurMode;blurButton.setAttribute('aria-pressed',String(blurMode));blurButton.classList.toggle('active',blurMode);blurButton.textContent=blurMode?'Blur: ON':'Blur';preview.style.cursor=blurMode?'crosshair':'';});
+blurButton.addEventListener('click',()=>{blurMode=!blurMode;blurButton.setAttribute('aria-pressed',String(blurMode));blurButton.classList.toggle('active',blurMode);blurButton.textContent='Blur';preview.style.cursor=blurMode?'crosshair':'';});
 function nextEmptySlotAfter(video){
  const bounds=videoBounds(),idx=bounds.indexOf(video.slot);
  if(idx<0)return null;
@@ -1830,6 +1830,14 @@ function bindDrop(box,input,handler){
  box.addEventListener('drop',e=>{e.preventDefault();box.classList.remove('over');handler([...e.dataTransfer.files])});
  input.addEventListener('change',()=>{handler([...input.files]);input.value=''});
 }
+let waveFile=null,wavePeaks=null;
+function drawAudioWave(clip){
+ if(!audioFile)return;
+ if(waveFile!==audioFile){const file=audioFile;waveFile=file;wavePeaks=null;
+ (async()=>{let ac;try{ac=new (window.AudioContext||window.webkitAudioContext)();const b=await ac.decodeAudioData(await file.arrayBuffer());const n=Math.min(24000,Math.max(1,Math.ceil(b.duration*120)));const peaks=new Float32Array(n);for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++){const a=Math.floor(i*d.length/n),z=Math.max(a+1,Math.floor((i+1)*d.length/n));for(let j=a;j<z;j++)peaks[i]=Math.max(peaks[i],Math.abs(d[j]||0));}}if(audioFile===file&&waveFile===file){wavePeaks=peaks;render();}}catch(e){console.warn('Waveform unavailable',e);}finally{if(ac)ac.close();}})();}
+ if(!wavePeaks)return;
+ const cv=document.createElement('canvas');cv.className='audio-waveform';cv.width=Math.min(16384,Math.max(1,Math.ceil(parseFloat(clip.style.width))));cv.height=64;const c=cv.getContext('2d');c.fillStyle='#a5dfb5';for(let x=0;x<cv.width;x++){const a=Math.floor(x*wavePeaks.length/cv.width),z=Math.max(a+1,Math.ceil((x+1)*wavePeaks.length/cv.width));let peak=0;for(let j=a;j<z;j++)peak=Math.max(peak,wavePeaks[j]||0);const h=Math.max(1,peak*60);c.fillRect(x,(64-h)/2,1,h);}clip.prepend(cv);
+}
 function setAudio(files,save=true){
  const f=files.find(x=>x.type.startsWith('audio/'));if(!f)return;
  audioFile=f;
@@ -1956,7 +1964,7 @@ function render(){
   }
   clip.addEventListener('mouseenter',()=>showFrameCapture(v));clip.addEventListener('mouseleave',()=>scheduleHideFrameCapture(v));$('imageTrack').append(clip);
  });
- if(audioURL){const clip=document.createElement('div');clip.className='clip audio-clip';clip.style.left='0px';clip.style.width=(duration*scale)+'px';clip.textContent='Audio: '+$('audioName').textContent;$('audioTrack').append(clip)}
+ if(audioURL){const clip=document.createElement('div');clip.className='clip audio-clip';clip.style.left='0px';clip.style.width=(duration*scale)+'px';clip.textContent='Audio: '+$('audioName').textContent;$('audioTrack').append(clip);drawAudioWave(clip)}
  cuts.forEach(t=>{for(const track of [$('textTrack'),$('imageTrack'),$('audioTrack')]){const m=document.createElement('div');m.className='marker';m.style.left=(t*scale)+'px';track.append(m)}});
  setPlayhead(currentTime);
  if($('targetSlot'))syncSource();
@@ -2239,6 +2247,9 @@ function parseCutText(raw,fps){
  found.sort((a,b)=>a-b);
  return found.filter((n,i)=>i===0||Math.abs(n-found[i-1])>0.005);
 }
+function addCutAtPlayhead(){const t=Number(currentTime.toFixed(3));if(restoringProject||t<=0||t>duration||cuts.some(x=>Math.abs(x-t)<0.001))return;cuts=[...cuts,t].sort((a,b)=>a-b);assignPendingImages();render();saveProject();scheduleBackgroundAudioSync();}
+$('addCutPoint').addEventListener('click',addCutAtPlayhead);
+document.addEventListener('keydown',e=>{if(e.key.toLowerCase()!=='m'||e.repeat||e.ctrlKey||e.metaKey||e.altKey||['INPUT','TEXTAREA','SELECT'].includes(e.target?.tagName)||e.target?.isContentEditable||document.querySelector('dialog[open]')||!fp.hidden)return;e.preventDefault();addCutAtPlayhead();});
 $('loadCuts').addEventListener('click',()=>{
  const pts=parseCutText($('cutText').value,Number($('cutFps').value)||30);
  if(!pts.length){alert('ফাইলে কোনো বৈধ কাট পয়েন্ট পাওয়া যায়নি।');return}
@@ -2603,4 +2614,12 @@ canvas#stage{height:100%!important;width:auto!important;max-width:100%!important
 <style>
 /* Text timeline layers use the same stable selection model as image/video layers. */
 #textTrack .text-clip.layer-clip{cursor:default!important}
+</style>
+<style>
+#fpPlay,#playToggle{box-sizing:border-box!important;width:86px!important;min-width:86px!important;max-width:86px!important;flex:0 0 86px!important;white-space:nowrap!important}
+#fpTime{display:inline-block;min-width:135px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#blurToolButton{width:30px!important;height:30px!important;padding:0!important;box-sizing:border-box!important;font-size:10px!important}
+#blurToolButton.active,#blurToolButton[aria-pressed="true"]{background:rgba(30,34,41,.96)!important;border-color:#657080!important;box-shadow:inset 0 -4px 0 #36d66c!important}
+#audioTrack .audio-clip{overflow:hidden;isolation:isolate;text-shadow:0 1px 3px #000}
+.audio-waveform{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1;opacity:.8}
 </style>
