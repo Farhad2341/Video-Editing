@@ -301,13 +301,21 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 .text-clip.selected{outline:1px solid #c9a8f1!important;box-shadow:0 0 0 1px #9c78c733!important}
 #videoPanel{display:flex!important;flex-direction:column!important;gap:10px!important;min-height:0!important}
 #videoPanel>.video-import{flex:0 0 auto!important;min-height:0!important}
-#textEditorPanel{display:flex!important;flex:1 1 auto;min-height:180px;margin:0!important;padding:10px;background:#202328;border:1px solid #3b424c;border-radius:5px;flex-direction:column;gap:9px;overflow:hidden}
+#textEditorPanel{position:relative!important;display:flex!important;flex:1 1 auto;min-height:180px;margin:0!important;padding:10px;background:#202328;border:1px solid #3b424c;border-radius:5px;flex-direction:column;gap:9px;overflow:hidden}
 #textTrack .text-clip{z-index:5;pointer-events:auto;user-select:none}
 #textTrack .text-clip.selected{outline:2px solid #c9a8f1!important;outline-offset:-2px}
 #textTrack .track-label{z-index:6}
 .marker{pointer-events:none!important}
 #text-editor-controls{display:flex;align-items:center;justify-content:flex-start;gap:8px;flex:0 0 auto}
 .text-editor-controls button[aria-pressed="true"]{background:#54718f!important;border-color:#87a6c9!important;color:#fff!important}
+#transitionMenu{position:absolute;z-index:300;left:150px;top:43px;width:min(310px,calc(100% - 160px));padding:8px;background:#202832;border:1px solid #56677a;border-radius:7px;box-shadow:0 10px 28px #0009;display:flex;flex-direction:column;gap:5px}
+#transitionMenu[hidden]{display:none!important}
+.transition-option{display:flex;align-items:center;gap:9px;width:100%;padding:8px!important;text-align:left;background:#293544!important;border:1px solid #3e5064!important;color:#edf3fa!important;border-radius:5px!important}
+.transition-option:hover{background:#35485d!important;border-color:#8bb5df!important}
+.transition-swatch{width:34px;height:24px;flex:none;border-radius:3px;border:1px solid #9fb5cc;background:linear-gradient(90deg,#151c26 0 35%,#8cb8e8 35% 100%)}
+.transition-option small{display:block;color:#aebdcb;font-size:10px;font-weight:400;margin-top:2px}
+.transition-marker{position:absolute;top:20px;height:54px;width:14px;transform:translateX(-50%);z-index:6;pointer-events:none;border:1px solid #f5d38b;border-radius:3px;background:linear-gradient(135deg,#f6d58a66,#9ac8ff66);box-shadow:0 0 0 1px #121820}
+.transition-marker:after{content:'T';position:absolute;inset:0;display:grid;place-items:center;color:#fff;font:bold 9px Arial;text-shadow:0 1px 3px #000}
 #textInputPane,#scriptPane{display:flex;flex:1 1 auto;min-height:0;flex-direction:column;gap:7px}
 #scriptPane[hidden],#textInputPane[hidden]{display:none!important}
 #textInputArea,#scriptInputArea{display:block;flex:1 1 auto;width:100%;min-height:130px;resize:vertical;padding:10px;line-height:1.55;white-space:pre-wrap;overflow:auto}
@@ -380,7 +388,14 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
   <div class="video-import video-panel" id="videoPanel"><div class="video-import" style="display:none!important" aria-hidden="true"><input id="videoLink" placeholder="YouTube বা Facebook লিংক পেস্ট করুন"><div id="videoHistory" aria-label="Previously used YouTube videos"></div><div id="sourcePreview" style="position:relative;width:100%;aspect-ratio:16/9;background:#000"><button id="captureYouTubeFrame" type="button" class="secondary" disabled>Capture Frame (PNG)</button></div><button id="confirmVideo" class="confirm-compact" disabled>Confirm Selection</button><div id="clipEditor" class="clip-editor"><div id="clipRuler" class="clip-ruler"></div><div id="clipTrack" class="clip-track"><div id="clipSelectedRange"></div><input id="clipStart" type="range" min="0" max="0" step="0.001" value="0" aria-label="Start pin"><input id="clipEnd" type="range" min="0" max="0" step="0.001" value="0" aria-label="End pin"></div></div><button id="importVideo" class="secondary" style="display:none" disabled>ইমপোর্ট</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div>
    <section id="footageBox" aria-label="Footage box"><div class="footage-heading">Footage box</div><div class="footage-list" id="footageList"><span class="footage-empty">এখনো কোনো ফুটেজ যোগ হয়নি</span></div></section>
    <section id="textEditorPanel" aria-label="Text layer editor">
-    <div class="text-editor-controls"><button id="textInputTab" type="button" aria-pressed="true">Text Input</button><button id="scriptTab" type="button" aria-pressed="false">Script</button></div>
+    <div class="text-editor-controls"><button id="textInputTab" type="button" aria-pressed="true">Text Input</button><button id="scriptTab" type="button" aria-pressed="false">Script</button><button id="transitionTab" type="button" aria-expanded="false">Transition</button></div>
+    <div id="transitionMenu" hidden aria-label="Choose a transition">
+     <button class="transition-option" type="button" data-transition="fade"><span class="transition-swatch" style="background:linear-gradient(90deg,#080b10,#9ecbfa)"></span><span><b>Fade Through Black</b><small>০.৪০ সেকেন্ড · Smooth cinematic fade</small></span></button>
+     <button class="transition-option" type="button" data-transition="zoom"><span class="transition-swatch" style="background:radial-gradient(circle,#a9d5ff 0 20%,#24374d 65%)"></span><span><b>Zoom Burst</b><small>০.৩৫ সেকেন্ড · Fast cinematic zoom</small></span></button>
+     <button class="transition-option" type="button" data-transition="bottom"><span class="transition-swatch" style="background:linear-gradient(0deg,#9ecbfa 0 50%,#172231 50%)"></span><span><b>Bottom Slide</b><small>০.৪০ সেকেন্ড · Reveal from bottom</small></span></button>
+     <button class="transition-option" type="button" data-transition="wipe"><span class="transition-swatch" style="background:linear-gradient(90deg,#9ecbfa 0 50%,#172231 50%)"></span><span><b>Left Wipe</b><small>০.৩৫ সেকেন্ড · Clean directional reveal</small></span></button>
+     <button class="transition-option" type="button" data-transition="flash"><span class="transition-swatch" style="background:linear-gradient(110deg,#fff,#9ecbfa 45%,#172231)"></span><span><b>Flash Zoom</b><small>০.৩০ সেকেন্ড · Quick bright impact</small></span></button>
+    </div>
     <div id="textInputPane"><textarea id="textInputArea" placeholder="এখানে লেখা পেস্ট করুন..."></textarea></div>
     <div id="scriptPane" hidden>
      <div id="scriptSelectionWrap"><textarea id="scriptInputArea" placeholder="এখানে সম্পূর্ণ স্ক্রিপ্ট পেস্ট করুন। যে অংশটি Text Box-এ দিতে চান সেটি সিলেক্ট করুন..."></textarea><button id="scriptConfirm" type="button">Confirm</button></div>
@@ -413,7 +428,7 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
    <div class="ruler" id="ruler"></div>
    <div class="tracks" id="tracks">
     <div class="track text-track" id="textTrack"><span class="track-label">TEXT</span></div>
-     <div class="track" id="imageTrack"><span class="track-label">IMAGE</span></div>
+     <div class="track" id="imageTrack"><span class="track-label">FOOTAGE</span></div>
     
     <div class="track" id="audioTrack"><span class="track-label">AUDIO</span></div>
    </div>
@@ -429,7 +444,7 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
   <div style="display:flex;justify-content:flex-end;gap:8px"><button class="secondary" id="cancelCuts">বাতিল</button><button id="loadCuts">পয়েন্ট যোগ করুন</button></div>
  </dialog>
  <dialog id="exportDialog" style="width:min(460px,92vw);background:#202328;color:#d9dde3;border:1px solid #3b424c;border-radius:8px;padding:18px">
-  <h3 style="margin:0 0 10px">Exporting video</h3>
+  <h3 style="margin:0 0 10px">Python MP4 Export</h3>
   <p id="exportStatus" style="color:#aeb7c3;font-size:12px;line-height:1.5">Preparing export...</p>
   <progress id="exportProgress" max="100" value="0" style="width:100%;height:12px;accent-color:#79b99a"></progress>
   <p id="exportFrameStatus" style="font:11px monospace;color:#aeb7c3">0 / 0 frames</p>
@@ -451,7 +466,7 @@ document.addEventListener('keydown',e=>{
 (()=>{
 const $=id=>document.getElementById(id), stage=$('stage'),ctx=stage.getContext('2d');
 const audio=$('audio'),audioInput=$('audioInput'),imageInput=$('imageInput');
-let audioFile=null, audioURL='',images=[],cuts=[],manualMarkers=[],duration=30,currentTime=0,isPlaying=false,rafId=0,lastFrame=0;
+let audioFile=null, audioURL='',images=[],cuts=[],manualMarkers=[],footageTransitions=[],duration=30,currentTime=0,isPlaying=false,rafId=0,lastFrame=0;
 let timelineScale=70;
 const MIN_TIMELINE_SCALE=18, MAX_TIMELINE_SCALE=280;
 const PRESETS=["Right Slide","Left Slide","Top Slide","Bottom Slide","Rotation Zoom","Diagonal Glide","Precision Slide"];
@@ -743,6 +758,24 @@ function setTextEditorMode(mode){
  $('scriptPane').hidden=!script;
  if(script)$('scriptInputArea').focus();else $('textInputArea').focus();
 }
+const transitionTab=$('transitionTab'),transitionMenu=$('transitionMenu');
+transitionTab.addEventListener('click',()=>{const opening=transitionMenu.hidden;transitionMenu.hidden=!opening;transitionTab.setAttribute('aria-expanded',String(opening));});
+document.addEventListener('pointerdown',e=>{if(!transitionMenu.hidden&&!transitionMenu.contains(e.target)&&e.target!==transitionTab){transitionMenu.hidden=true;transitionTab.setAttribute('aria-expanded','false');}});
+function findNearestFootageCut(){
+ const candidates=videoBounds().slice(1,-1).filter(t=>images.some(im=>im.slot!=null&&Math.abs(im.slot-t)<.001)||videoClips.some(v=>Math.abs(v.slot-t)<.001));
+ if(!candidates.length)return null;
+ return candidates.reduce((best,t)=>Math.abs(t-currentTime)<Math.abs(best-currentTime)?t:best,candidates[0]);
+}
+function addFootageTransition(type){
+ const preset=TRANSITION_PRESETS[type];if(!preset)return;
+ const cut=findNearestFootageCut();
+ if(cut===null){$('scriptStatus').textContent='Transition বসানোর জন্য আগে Footage লেয়ারে অন্তত একটি Cut Point থাকতে হবে।';transitionMenu.hidden=true;transitionTab.setAttribute('aria-expanded','false');return;}
+ footageTransitions=footageTransitions.filter(t=>Math.abs(t.cut-cut)>.001);
+ footageTransitions.push({cut,type,duration:preset.duration});footageTransitions.sort((a,b)=>a.cut-b.cut);
+ transitionMenu.hidden=true;transitionTab.setAttribute('aria-expanded','false');
+ $('scriptStatus').textContent=`${preset.name} যোগ হয়েছে · ${cut.toFixed(2)}s Footage Cut`;render();paint();saveProject();
+}
+transitionMenu.querySelectorAll('[data-transition]').forEach(button=>button.addEventListener('click',()=>addFootageTransition(button.dataset.transition)));
 $('textInputTab').addEventListener('click',()=>setTextEditorMode('text'));
 $('scriptTab').addEventListener('click',()=>setTextEditorMode('script'));
 $('textInputArea').addEventListener('input',()=>{if(!activeTextBox)return;activeTextBox.text=$('textInputArea').value;paint();saveProject();});
@@ -1814,7 +1847,32 @@ function paintTextLayer(){
  });
  ctx.restore();
 }
-function paint(){paintBase();applyBlurRegions();paintTextLayer();}
+const transitionFrameCanvas=document.createElement('canvas');
+let transitionFrameCtx=null;
+const TRANSITION_PRESETS={fade:{name:'Fade Through Black',duration:.40},zoom:{name:'Zoom Burst',duration:.35},bottom:{name:'Bottom Slide',duration:.40},wipe:{name:'Left Wipe',duration:.35},flash:{name:'Flash Zoom',duration:.30}};
+function activeFootageTransition(){return footageTransitions.find(t=>currentTime>=t.cut&&currentTime<t.cut+t.duration);}
+function applyFootageTransition(){
+ const tr=activeFootageTransition();if(!tr)return;
+ if(transitionFrameCanvas.width!==stage.width||transitionFrameCanvas.height!==stage.height){transitionFrameCanvas.width=stage.width;transitionFrameCanvas.height=stage.height;}
+ if(!transitionFrameCtx)transitionFrameCtx=transitionFrameCanvas.getContext('2d');
+ transitionFrameCtx.clearRect(0,0,stage.width,stage.height);transitionFrameCtx.drawImage(stage,0,0);
+ const p=Math.max(0,Math.min(1,(currentTime-tr.cut)/Math.max(.001,tr.duration)));
+ const ease=1-Math.pow(1-p,3),w=stage.width,h=stage.height;
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.filter='none';ctx.fillStyle='#050805';ctx.fillRect(0,0,w,h);
+ if(tr.type==='fade'){
+  ctx.globalAlpha=ease;ctx.drawImage(transitionFrameCanvas,0,0);
+ }else if(tr.type==='zoom'){
+  const scale=1.16-.16*ease;ctx.globalAlpha=Math.min(1,.25+p*1.25);ctx.translate(w/2,h/2);ctx.scale(scale,scale);ctx.drawImage(transitionFrameCanvas,-w/2,-h/2,w,h);
+ }else if(tr.type==='bottom'){
+  const reveal=Math.max(0,Math.min(1,ease));ctx.beginPath();ctx.rect(0,h*(1-reveal),w,h*reveal);ctx.clip();ctx.drawImage(transitionFrameCanvas,0,0);
+ }else if(tr.type==='wipe'){
+  const reveal=Math.max(0,Math.min(1,ease));ctx.beginPath();ctx.rect(0,0,w*reveal,h);ctx.clip();ctx.drawImage(transitionFrameCanvas,0,0);
+ }else if(tr.type==='flash'){
+  const scale=1.07-.07*ease;ctx.translate(w/2,h/2);ctx.scale(scale,scale);ctx.drawImage(transitionFrameCanvas,-w/2,-h/2,w,h);ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=Math.max(0,.78*(1-p)*Math.min(1,p*8+.15));ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
+ }
+ ctx.restore();
+}
+function paint(){paintBase();applyFootageTransition();applyBlurRegions();paintTextLayer();}
 preview.addEventListener('pointerdown',e=>{
  if(!blurMode||e.button!==0)return;const r=stage.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
  const target=activeBlurTarget();if(!target)return;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
@@ -1882,7 +1940,7 @@ function render(){
  $('ruler').innerHTML='';
  for(let t=0;t<=total;t+=5){const tick=document.createElement('span');tick.textContent=t+'s';tick.style.position='absolute';tick.style.left=(t*scale+6)+'px';tick.style.top='6px';$('ruler').append(tick)}
  $('textTrack').querySelectorAll('.clip,.marker').forEach(x=>x.remove());
- $('imageTrack').querySelectorAll('.clip,.marker').forEach(x=>x.remove());
+ $('imageTrack').querySelectorAll('.clip,.marker,.transition-marker').forEach(x=>x.remove());
  $('audioTrack').querySelectorAll('.clip,.marker').forEach(x=>x.remove());
  
  const points=[0,...allCuts().filter(x=>x>0&&x<total),total];
@@ -1983,6 +2041,7 @@ function render(){
   }
   clip.addEventListener('mouseenter',()=>showFrameCapture(v));clip.addEventListener('mouseleave',()=>scheduleHideFrameCapture(v));$('imageTrack').append(clip);
  });
+ footageTransitions.forEach(tr=>{const mark=document.createElement('div');mark.className='transition-marker';mark.style.left=(tr.cut*scale)+'px';mark.title=`${TRANSITION_PRESETS[tr.type]?.name||'Transition'} · ${tr.cut.toFixed(2)}s`;$('imageTrack').append(mark);});
  if(audioURL){const clip=document.createElement('div');clip.className='clip audio-clip';clip.style.left='0px';clip.style.width=(duration*scale)+'px';clip.textContent='Audio: '+$('audioName').textContent;$('audioTrack').append(clip);drawAudioWave(clip)}
  [...new Set([...cuts,...manualMarkers])].forEach(t=>{for(const track of [$('textTrack'),$('imageTrack'),$('audioTrack')]){const m=document.createElement('div');m.className='marker';m.style.left=(t*scale)+'px';track.append(m)}});
  setPlayhead(currentTime);
@@ -2182,10 +2241,10 @@ Promise.all([overlayStore('image'),overlayStore('directoryHandle'),overlayStore(
 let restoringProject=true, projectQueue=Promise.resolve();
 let undoStack=[],redoStack=[],lastHistorySnapshot=null,historyBusy=false;
 function cloneProjectState(state){
- return {audio:state.audio||null,images:(state.images||[]).map(i=>({file:i.file,manual:i.manual?{...i.manual}:null,canvasStates:i.canvasStates?JSON.parse(JSON.stringify(i.canvasStates)):null,focus:i.focus?{...i.focus}:null,slot:i.slot,preservedEnd:i.preservedEnd,format:i.format||null,transparentCanvas:!!i.transparentCanvas,blurRects:i.blurRects?JSON.parse(JSON.stringify(i.blurRects)):[]})),cuts:[...(state.cuts||[])],manualMarkers:[...(state.manualMarkers||[])],videoClips:(state.videoClips||[]).map(v=>({...v,canvasStates:v.canvasStates?JSON.parse(JSON.stringify(v.canvasStates)):null,blurRects:v.blurRects?JSON.parse(JSON.stringify(v.blurRects)):[]})),youtubeHistory:(state.youtubeHistory||[]).map(v=>({...v})),textBoxes:(state.textBoxes||[]).map(b=>({slot:b.slot,preservedEnd:b.preservedEnd,text:b.text||''})),duration:state.duration||duration};
+ return {audio:state.audio||null,footageTransitions:(state.footageTransitions||[]).map(t=>({...t})),images:(state.images||[]).map(i=>({file:i.file,manual:i.manual?{...i.manual}:null,canvasStates:i.canvasStates?JSON.parse(JSON.stringify(i.canvasStates)):null,focus:i.focus?{...i.focus}:null,slot:i.slot,preservedEnd:i.preservedEnd,format:i.format||null,transparentCanvas:!!i.transparentCanvas,blurRects:i.blurRects?JSON.parse(JSON.stringify(i.blurRects)):[]})),cuts:[...(state.cuts||[])],manualMarkers:[...(state.manualMarkers||[])],videoClips:(state.videoClips||[]).map(v=>({...v,canvasStates:v.canvasStates?JSON.parse(JSON.stringify(v.canvasStates)):null,blurRects:v.blurRects?JSON.parse(JSON.stringify(v.blurRects)):[]})),youtubeHistory:(state.youtubeHistory||[]).map(v=>({...v})),textBoxes:(state.textBoxes||[]).map(b=>({slot:b.slot,preservedEnd:b.preservedEnd,text:b.text||''})),duration:state.duration||duration};
 }
-function projectState(){return cloneProjectState({audio:audioFile,images:images.map(i=>({file:i.file,manual:i.manual,canvasStates:i.canvasStates,focus:i.focus,slot:i.slot,preservedEnd:i.preservedEnd,format:i.format||null,transparentCanvas:!!i.transparentCanvas,blurRects:i.blurRects})),cuts,manualMarkers,videoClips,youtubeHistory,textBoxes,duration});}
-function historySignature(state){return JSON.stringify({audio:state.audio?`${state.audio.name}:${state.audio.size}:${state.audio.lastModified}`:'',images:state.images.map(i=>[i.file?.name,i.file?.size,i.file?.lastModified,i.slot,i.preservedEnd,i.format,i.manual,i.canvasStates,i.focus,i.transparentCanvas,i.blurRects]),cuts:state.cuts,manualMarkers:state.manualMarkers,videoClips:state.videoClips.map(v=>[v.url,v.start,v.end,v.slot,v.preservedEnd,v.timelineDuration,v.zoom,v.offset,v.canvasStates,v.sourceId,v.blurRects]),youtubeHistory:state.youtubeHistory,textBoxes:state.textBoxes});}
+function projectState(){return cloneProjectState({audio:audioFile,footageTransitions,images:images.map(i=>({file:i.file,manual:i.manual,canvasStates:i.canvasStates,focus:i.focus,slot:i.slot,preservedEnd:i.preservedEnd,format:i.format||null,transparentCanvas:!!i.transparentCanvas,blurRects:i.blurRects})),cuts,manualMarkers,videoClips,youtubeHistory,textBoxes,duration});}
+function historySignature(state){return JSON.stringify({footageTransitions:state.footageTransitions||[],audio:state.audio?`${state.audio.name}:${state.audio.size}:${state.audio.lastModified}`:'',images:state.images.map(i=>[i.file?.name,i.file?.size,i.file?.lastModified,i.slot,i.preservedEnd,i.format,i.manual,i.canvasStates,i.focus,i.transparentCanvas,i.blurRects]),cuts:state.cuts,manualMarkers:state.manualMarkers,videoClips:state.videoClips.map(v=>[v.url,v.start,v.end,v.slot,v.preservedEnd,v.timelineDuration,v.zoom,v.offset,v.canvasStates,v.sourceId,v.blurRects]),youtubeHistory:state.youtubeHistory,textBoxes:state.textBoxes});}
 function projectError(){ $('resetProject').title='Project storage failed'; alert('Project could not be saved or restored. Check browser storage permissions and space.'); }
 function recordHistory(state){
  if(!lastHistorySnapshot){lastHistorySnapshot=cloneProjectState(state);return;}
@@ -2204,7 +2263,7 @@ async function applyProjectState(snapshot){
   stopPlayback();endCrop();if(videoEditing)finishVideoEdit();
   for(const item of images)if(item.url)URL.revokeObjectURL(item.url);
   for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();
-  images=[];videoClips=(snapshot.videoClips||[]).map(v=>({...v}));cuts=[...(snapshot.cuts||[])];manualMarkers=[...(snapshot.manualMarkers||[])];youtubeHistory=(snapshot.youtubeHistory||[]).map(v=>({...v}));textBoxes=(snapshot.textBoxes||[]).map(b=>({slot:b.slot,preservedEnd:b.preservedEnd,text:b.text||''}));activeTextBox=null;duration=Math.max(1,snapshot.duration||30,...cuts);
+  images=[];footageTransitions=(snapshot.footageTransitions||[]).map(t=>({...t}));videoClips=(snapshot.videoClips||[]).map(v=>({...v}));cuts=[...(snapshot.cuts||[])];manualMarkers=[...(snapshot.manualMarkers||[])];youtubeHistory=(snapshot.youtubeHistory||[]).map(v=>({...v}));textBoxes=(snapshot.textBoxes||[]).map(b=>({slot:b.slot,preservedEnd:b.preservedEnd,text:b.text||''}));activeTextBox=null;duration=Math.max(1,snapshot.duration||30,...cuts);
   audioFile=snapshot.audio||null;if(audioURL)URL.revokeObjectURL(audioURL);audioURL='';audio.removeAttribute('src');audio.load();
   if(audioFile){audioURL=URL.createObjectURL(audioFile);audio.src=audioURL;$('audioName').textContent=audioFile.name;audio.onloadedmetadata=()=>{duration=Math.max(1,audio.duration||30,...cuts);render();syncBackgroundAudioQueue(true);};}
   else $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';
@@ -2230,7 +2289,7 @@ async function restoreProject(){
  try{
   const state=await overlayStore('project');
   if(state){
-   videoClips=state.videoClips||[];renderFootageBox();textBoxes=(state.textBoxes||[]).map(b=>({slot:b.slot,preservedEnd:b.preservedEnd,text:b.text||''}));youtubeHistory=(state.youtubeHistory||[]).map(x=>({...x,provider:x.provider||(x.videoId?'youtube':'facebook')}));
+   videoClips=state.videoClips||[];footageTransitions=(state.footageTransitions||[]).map(t=>({...t}));renderFootageBox();textBoxes=(state.textBoxes||[]).map(b=>({slot:b.slot,preservedEnd:b.preservedEnd,text:b.text||''}));youtubeHistory=(state.youtubeHistory||[]).map(x=>({...x,provider:x.provider||(x.videoId?'youtube':'facebook')}));
    // Recover history from newer footage records when the explicit history array is absent.
    for(const v of videoClips){if(v.sourceId&&!youtubeHistory.some(x=>x.videoId===v.sourceId))youtubeHistory.push({videoId:v.sourceId,url:v.sourceUrl||`https://www.youtube.com/watch?v=${v.sourceId}`,title:v.sourceTitle||`YouTube video ${v.sourceId}`});}
    cuts=Array.isArray(state.cuts)?state.cuts:[];manualMarkers=Array.isArray(state.manualMarkers)?state.manualMarkers:[];duration=Math.max(30,...cuts);
@@ -2246,12 +2305,10 @@ function confirmProjectReset(){
  return new Promise(resolve=>{let done=false;const finish=value=>{if(done)return;done=true;preview.classList.remove('reset-dim');d.close();d.remove();resolve(value);};d.querySelector('[data-answer=yes]').onclick=()=>finish(true);d.querySelector('[data-answer=no]').onclick=()=>finish(false);d.addEventListener('cancel',e=>{e.preventDefault();finish(false);});d.showModal();d.querySelector('[data-answer=no]').focus();});
 }
 
-// Export both canvas formats frame-by-frame at a deterministic 30 fps.
-// The user chooses one destination folder; FB and YT files are written there.
-let exportCancelled=false, exportRunning=false;
-const EXPORT_FPS=30;
-function waitMs(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
-function waitForVideoSeek(video,timeoutMs=30000){
+// Python backend export: browser composites every exact timeline frame; Python/FFmpeg encodes MP4.
+let exportCancelled=false, exportRunning=false, activePythonJob=null;
+const EXPORT_FPS=30, PYTHON_RENDER_API='http://127.0.0.1:8765';
+function waitForVideoSeek(video,timeoutMs=120000){
  if(!video.seeking)return Promise.resolve();
  return new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>{cleanup();reject(new Error('ভিডিও ফ্রেম লোড হতে বেশি সময় লাগছে।'))},timeoutMs);
@@ -2261,84 +2318,69 @@ function waitForVideoSeek(video,timeoutMs=30000){
   video.addEventListener('seeked',done,{once:true});video.addEventListener('error',failed,{once:true});
  });
 }
-function recorderMimeType(){
- const candidates=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
- return candidates.find(type=>MediaRecorder.isTypeSupported(type))||'';
+async function pythonApi(path,options={}){
+ const response=await fetch(PYTHON_RENDER_API+path,options);
+ let data={};try{data=await response.json()}catch(_){}
+ if(!response.ok)throw new Error(data.detail||`Python backend error (${response.status})`);
+ return data;
 }
-async function exportOneFormat(format,dir,baseName,totalFrames){
+function canvasPngBlob(canvas){return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Frame PNG তৈরি করা যায়নি।')),'image/png'));}
+async function renderFormatToPython(format,outputDir,baseName,totalFrames){
  setCanvasFormat(format,false);
- const chunks=[],stream=stage.captureStream(0),videoTrack=stream.getVideoTracks()[0];
- if(!videoTrack||typeof videoTrack.requestFrame!=='function')throw new Error('এই ব্রাউজারে নির্ভুল frame-by-frame export সমর্থিত নয়। Chrome বা Edge ব্যবহার করুন।');
- let audioStream=null;
- if(audioURL&&audio.captureStream){
-  audioStream=audio.captureStream();
-  audioStream.getAudioTracks().forEach(track=>stream.addTrack(track));
- }
- const mimeType=recorderMimeType();
- if(!mimeType)throw new Error('এই ব্রাউজারে WebM video export সমর্থিত নয়।');
- const recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:12000000,audioBitsPerSecond:192000});
- const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=()=>reject(new Error('ভিডিও encode করা যায়নি।'));});
- recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
- const frameDuration=1000/EXPORT_FPS;
- if(audioURL){try{audio.pause();audio.currentTime=0;await audio.play()}catch(_){}}
- recorder.start(250);
- const startClock=performance.now();
+ const start=await pythonApi('/api/export/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({output_dir:outputDir,filename:baseName,format,width:stage.width,height:stage.height,fps:EXPORT_FPS,total_frames:totalFrames,duration:duration})});
+ const jobId=start.job_id;activePythonJob=jobId;
  try{
+  if(audioFile){const form=new FormData();form.append('audio',audioFile,audioFile.name||'timeline-audio');await pythonApi(`/api/export/${jobId}/audio`,{method:'POST',body:form});}
   for(let frame=0;frame<totalFrames;frame++){
    if(exportCancelled)throw new Error('Export বাতিল করা হয়েছে।');
-   const t=frame/EXPORT_FPS;
-   currentTime=t;
-   // Seek the active local video to the exact frame timestamp and wait; never skip a late frame.
+   const t=frame/EXPORT_FPS;currentTime=t;
    const active=videoClips.find(v=>t>=v.slot&&t<videoTimelineEnd(v));
    if(active&&active.provider==='local'){
     const el=getLocal(active);
-    const sourceT=Math.max(0,Math.min(videoSourceDuration(active)-.001,(t-active.slot)*videoPlaybackRate(active)));
     if(el.readyState<2)await new Promise((resolve,reject)=>{
-     const timer=setTimeout(()=>reject(new Error('ভিডিও ফুটেজ লোড হচ্ছে না।')),30000);
-     const ready=()=>{clearTimeout(timer);resolve()};el.addEventListener('loadeddata',ready,{once:true});el.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('ভিডিও ফুটেজ লোড করা যায়নি।'))},{once:true});
+     const timer=setTimeout(()=>reject(new Error('ভিডিও ফুটেজ লোড হচ্ছে না।')),120000);
+     const ready=()=>{clearTimeout(timer);resolve()};
+     el.addEventListener('loadeddata',ready,{once:true});
+     el.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('ভিডিও ফুটেজ লোড করা যায়নি।'))},{once:true});
     });
+    const sourceT=Math.max(0,Math.min(videoSourceDuration(active)-.001,(t-active.slot)*videoPlaybackRate(active)));
     if(Math.abs(el.currentTime-sourceT)>0.0005){el.currentTime=sourceT;await waitForVideoSeek(el);}
    }
-   // updateVideo paints the active video layer; paint() then composites blur and every text layer.
    updateVideo();paint();
-   videoTrack.requestFrame();
+   // Give the browser a paint opportunity before taking this exact timestamp.
+   await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+   const png=await canvasPngBlob(stage);
+   await pythonApi(`/api/export/${jobId}/frame/${frame}`,{method:'PUT',headers:{'Content-Type':'image/png'},body:png});
    $('exportProgress').value=Math.round(((frame+1)/totalFrames)*100);
    $('exportFrameStatus').textContent=`${frame+1} / ${totalFrames} frames (${format})`;
-   $('exportStatus').textContent=`${format==='FB'?'Facebook Edit Mode':'YouTube'} render চলছে — প্রতিটি frame সম্পূর্ণ encode না হওয়া পর্যন্ত অপেক্ষা করা হচ্ছে।`;
-   // Preserve a 30 fps output cadence. If rendering takes longer, wait for it and continue without dropping frames.
-   const targetElapsed=(frame+1)*frameDuration;
-   const elapsed=performance.now()-startClock;
-   if(elapsed<targetElapsed)await waitMs(targetElapsed-elapsed);
-   else await new Promise(resolve=>setTimeout(resolve,0));
+   $('exportStatus').textContent=`${format==='FB'?'Facebook Edit Mode':'YouTube'}: frame ${frame+1}/${totalFrames} Python backend-এ জমা হয়েছে।`;
   }
-  await new Promise(resolve=>setTimeout(resolve,Math.max(100,frameDuration*2)));
-  recorder.stop();await stopped;
-  const blob=new Blob(chunks,{type:mimeType});
-  if(!blob.size)throw new Error('Export file খালি তৈরি হয়েছে।');
-  const handle=await dir.getFileHandle(`${baseName}-${format}.webm`,{create:true});
-  const writable=await handle.createWritable();await writable.write(blob);await writable.close();
- }catch(error){if(recorder.state!=='inactive'){recorder.stop();try{await stopped}catch(_){}}throw error}
- finally{audio.pause();stream.getTracks().forEach(track=>track.stop());if(audioStream)audioStream.getTracks().forEach(track=>track.stop());}
+  if(exportCancelled)throw new Error('Export বাতিল করা হয়েছে।');
+  $('exportStatus').textContent=`${format} frames সম্পূর্ণ। FFmpeg MP4 encode করছে...`;
+  return await pythonApi(`/api/export/${jobId}/finish`,{method:'POST'});
+ }catch(error){try{await pythonApi(`/api/export/${jobId}`,{method:'DELETE'});}catch(_){}throw error;}
+ finally{activePythonJob=null;}
 }
 $('exportProject').addEventListener('click',async()=>{
  if(exportRunning||restoringProject||importing)return;
- if(!window.showDirectoryPicker){alert('Auto-save export-এর জন্য Chrome বা Edge-এর latest version ব্যবহার করুন।');return;}
- if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){alert('এই ব্রাউজারে video export সমর্থিত নয়।');return;}
- let dir;
- try{dir=await window.showDirectoryPicker({id:'timeline-video-export',mode:'readwrite'});}catch(error){if(error.name!=='AbortError')alert('Export folder নির্বাচন করা যায়নি: '+error.message);return;}
- const baseName=(prompt('Export file-এর নাম দিন (FB ও YT দুটো ফাইল হবে):','Timeline-Export')||'Timeline-Export').trim().replace(/[\\/:*?"<>|]/g,'-');
+ try{const health=await pythonApi('/api/health');if(!health.ffmpeg)throw new Error('FFmpeg install করা নেই বা PATH-এ পাওয়া যায়নি।');}
+ catch(error){alert('Python Render Backend চালু নেই। প্রথমে timeline_python_backend folder-এর run_windows.bat চালু করুন।\n\n'+error.message);return;}
+ const outputDir=(prompt('MP4 Export Folder-এর সম্পূর্ণ path দিন। উদাহরণ: C:\\Users\\YourName\\Videos','C:\\Users\\'+(navigator.platform.includes('Win')?'Public':'')+'\\Videos')||'').trim();
+ if(!outputDir)return;
+ const baseName=(prompt('Export file-এর নাম দিন (FB ও YT দুটো MP4 হবে):','Timeline-Export')||'').trim().replace(/[\\/:*?"<>|]/g,'-');
  if(!baseName)return;
  const originalFormat=canvasFormat,originalTime=currentTime,wasPlaying=isPlaying;
  exportCancelled=false;exportRunning=true;stopPlayback();endCrop();
- $('exportProject').disabled=true;$('resetProject').disabled=true;$('cancelExport').disabled=false;
- $('exportProgress').value=0;$('exportFrameStatus').textContent='0 / 0 frames';$('exportStatus').textContent='Export প্রস্তুত করা হচ্ছে...';$('exportDialog').showModal();
+ $('exportProject').disabled=true;$('resetProject').disabled=true;$('cancelExport').disabled=false;$('cancelExport').textContent='Cancel';
+ $('exportProgress').value=0;$('exportFrameStatus').textContent='0 / 0 frames';$('exportStatus').textContent='Python backend প্রস্তুত করা হচ্ছে...';$('exportDialog').showModal();
  const totalFrames=Math.max(1,Math.ceil(Math.max(0,duration)*EXPORT_FPS));
  try{
-  await exportOneFormat('FB',dir,baseName,totalFrames);
+  await renderFormatToPython('FB',outputDir,baseName,totalFrames);
   if(exportCancelled)throw new Error('Export বাতিল করা হয়েছে।');
   $('exportProgress').value=0;
-  await exportOneFormat('YT',dir,baseName,totalFrames);
-  $('exportStatus').textContent='দুটি Export সফলভাবে একই folder-এ সেভ হয়েছে।';$('exportFrameStatus').textContent=`${totalFrames} frames × 2 formats complete`;
+  await renderFormatToPython('YT',outputDir,baseName,totalFrames);
+  $('exportStatus').textContent='Facebook ও YouTube MP4 সফলভাবে একই Folder-এ সেভ হয়েছে।';
+  $('exportFrameStatus').textContent=`${totalFrames} frames × 2 formats complete`;
   $('cancelExport').textContent='Close';$('cancelExport').disabled=false;
  }catch(error){$('exportStatus').textContent=error.message||'Export ব্যর্থ হয়েছে।';$('cancelExport').textContent='Close';$('cancelExport').disabled=false;}
  finally{
@@ -2347,8 +2389,8 @@ $('exportProject').addEventListener('click',async()=>{
   if(wasPlaying)togglePlayback();
  }
 });
-$('cancelExport').addEventListener('click',()=>{
- if(exportRunning){exportCancelled=true;$('cancelExport').disabled=true;$('exportStatus').textContent='চলমান frame শেষ করে export বন্ধ করা হচ্ছে...';}
+$('cancelExport').addEventListener('click',async()=>{
+ if(exportRunning){exportCancelled=true;$('cancelExport').disabled=true;$('exportStatus').textContent='বর্তমান frame upload শেষ করে export বাতিল করা হচ্ছে...';if(activePythonJob){try{await pythonApi(`/api/export/${activePythonJob}`,{method:'DELETE'});}catch(_){}}}
  else $('exportDialog').close();
 });
 
@@ -2359,7 +2401,7 @@ $('resetProject').onclick=async()=>{
  stopPlayback();endCrop();audio.onloadedmetadata=null;audio.removeAttribute('src');audio.load();
  if(audioURL)URL.revokeObjectURL(audioURL);audioURL='';audioFile=null;
  for(const item of images)URL.revokeObjectURL(item.url);
- for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();images=[];selectedLayer=null;selectedTextLayer=null;textBoxes=[];activeTextBox=null;cuts=[];manualMarkers=[];videoClips=[];videoDraft=null;hideVideo();dropPreview=null;duration=30;currentTime=0;youtubeHistory=[];renderVideoHistory();undoStack=[];redoStack=[];lastHistorySnapshot=null;bgAudioEnabled=false;window.__bgAudioSourceReady=false;syncBackgroundAudioQueue(false);
+ for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();images=[];footageTransitions=[];selectedLayer=null;selectedTextLayer=null;textBoxes=[];activeTextBox=null;cuts=[];manualMarkers=[];videoClips=[];videoDraft=null;hideVideo();dropPreview=null;duration=30;currentTime=0;youtubeHistory=[];renderVideoHistory();undoStack=[];redoStack=[];lastHistorySnapshot=null;bgAudioEnabled=false;window.__bgAudioSourceReady=false;syncBackgroundAudioQueue(false);
  $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';$('imageName').textContent='ইমেজ দিন বা ক্লিক করুন';$('cutText').value='';
  stopTimelineScroll();trackArea.scrollLeft=0;$('textInputArea').value='';scriptArea.value='';for(const input of document.querySelectorAll('input[type=file]'))input.value='';renderFootageBox();render();saveProject();await projectQueue;
 };
