@@ -310,7 +310,7 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 .text-editor-controls button[aria-pressed="true"]{background:#54718f!important;border-color:#87a6c9!important;color:#fff!important}
 #transitionPane{display:flex;flex:1 1 auto;min-height:0;flex-direction:column;gap:8px;overflow:auto}
 #transitionPane[hidden]{display:none!important}
-.transition-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;align-content:start}
+.transition-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-content:start}
 .transition-option{display:flex;align-items:center;gap:8px;min-width:0;min-height:58px;padding:7px!important;text-align:left;background:linear-gradient(145deg,#293544,#202832)!important;border:1px solid #435367!important;color:#edf3fa!important;border-radius:6px!important}
 .transition-option:hover{background:linear-gradient(145deg,#3b5068,#29394b)!important;border-color:#91bce5!important;transform:translateY(-1px)}
 .transition-option:active{transform:scale(.985)}
@@ -402,7 +402,10 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
     </div>
     <div id="transitionPane" hidden aria-label="Transition presets">
      <div class="transition-grid">
-      <button class="transition-option" type="button" data-transition="water"><span class="transition-swatch" style="background:linear-gradient(180deg,#94c9dc 0%,#344e63 47%,#d4eef4 49%,#34748a 53%,#132b48 100%)"></span><span><b>Water Reflection</b><small>Water ripple + reflection + rotation · 1.00s</small></span></button>
+      <button class="transition-option" type="button" data-transition="whip"><span class="transition-swatch" style="background:linear-gradient(110deg,#27364a,#b7cde0 45%,#3d566e 55%,#1c2636)"></span><span><b>Whip Pan</b><small>Horizontal shutter blur · 1.00s</small></span></button>
+      <button class="transition-option" type="button" data-transition="zoom"><span class="transition-swatch" style="background:radial-gradient(circle,#deeeff 2%,#557dba 18%,#224877 35%,#172235 75%)"></span><span><b>Zoom Blur</b><small>Radial zoom + RGB split · 0.46s</small></span></button>
+      <button class="transition-option" type="button" data-transition="spin"><span class="transition-swatch" style="background:conic-gradient(from 45deg,#a7b9db,#233c63,#8fa9d8,#213044,#a7b9db)"></span><span><b>Spin Zoom</b><small>Angular blur + roll · 0.60s</small></span></button>
+      <button class="transition-option" type="button" data-transition="slice"><span class="transition-swatch" style="background:repeating-linear-gradient(135deg,#355173 0 8px,#b3d2eb 8px 10px,#192c44 10px 17px)"></span><span><b>Diagonal Slice</b><small>Staggered diagonal slide · 0.72s</small></span></button>
      </div>
      <div id="transitionStatus" aria-live="polite">Playhead-কে Footage Cut-এর কাছে রাখুন, তারপর একটি Transition নির্বাচন করুন।</div>
     </div>
@@ -777,9 +780,9 @@ function addFootageTransition(type){
  const preset=TRANSITION_PRESETS[type];if(!preset)return;
  const cut=findNearestFootageCut();
  if(cut===null){$('transitionStatus').textContent='Transition বসানোর জন্য Footage লেয়ারে অন্তত দুটি Clip এবং একটি Cut Point প্রয়োজন।';return;}
- const pair=waterPair(cut);
+ const pair=motionPair(cut);
  if(!pair||pair.maxDuration<=0){$('transitionStatus').textContent='এই Cut Point-এর দুই পাশে সংলগ্ন Image বা Video Footage থাকতে হবে।';return;}
- try{getWaterRenderer();}catch(e){waterReport(e.message);return;}
+ try{getMotionRenderer();}catch(e){motionReport(e.message);return;}
  const length=Math.min(preset.duration,pair.maxDuration);
  const previous=footageTransitions.find(t=>Math.abs(t.cut-cut)<.001);
  footageTransitions=footageTransitions.filter(t=>Math.abs(t.cut-cut)>.001);
@@ -1865,71 +1868,94 @@ function paintTextLayer(){
  });
  ctx.restore();
 }
-// The user's GL Transition is embedded locally; no CDN or runtime download.
-const WATER_REFLECTION_GLSL=`// Author: gre
-// License: MIT
-// Description: The lower half of the outgoing picture turns to rippling water that reflects the incoming one instead; the whole world then turns upside down around the waterline, the reflection becomes real and the old picture is left shimmering in the water, until the water clears and goes still
-// Tags: water, reflection, rotation, surreal, dream
-
-// @range(0, 1) Strength of the ripples on the water
-uniform float ripples; // = 0.5
-// @range(0, 1) Tint of the water
-uniform float tint; // = 0.6
-// @param Turn the world clockwise
-uniform bool clockwise; // = false
-
-const float PI = 3.14159265;
-
-vec2 mirror(vec2 v) {
-  return 1.0 - abs(1.0 - mod(v, 2.0));
+// Four original cinematic motion effects; all shaders are embedded and work offline.
+const MOTION_GLSL=`// Original procedural motion effects, tuned against the supplied video reference.
+// No external shader library or assets.
+uniform sampler2D sourceTexture;
+uniform float progress;
+uniform float ratio;
+uniform int effect;
+vec2 mirrored(vec2 p){return 1.0-abs(1.0-mod(p,2.0));}
+vec4 readColor(vec2 p){
+ vec4 c=texture2D(sourceTexture,mirrored(p));
+ return vec4(c.rgb*c.a,c.a);
 }
-
-vec4 pm(vec4 c) {
-  return vec4(c.rgb * c.a, c.a);
-}
-
-vec4 transition(vec2 uv) {
-  float p = progress;
-  vec2 asp = vec2(ratio, 1.0);
-  float near = smoothstep(0.0, 0.22, p) * (1.0 - smoothstep(0.78, 1.0, p));
-  float a = PI * smoothstep(0.2, 0.8, p) * (clockwise ? -1.0 : 1.0);
-  float ca = cos(a), sa = sin(a);
-  // just enough zoom for the turned pictures to fill the frame, |ca| rounded so that it does not jolt at the quarter turn
-  float zoom = sqrt(ca * ca + 0.02 * sa * sa) + abs(sa) * max(ratio, 1.0 / ratio);
-  vec2 q = (uv - 0.5) * asp / zoom;
-  // the outgoing picture stands upright in s, the incoming one in -s
-  vec2 s = vec2(ca * q.x + sa * q.y, ca * q.y - sa * q.x);
-
-  float d = abs(s.y);
-  float low = 1.0 - smoothstep(-0.0015, 0.0015, s.y);
-  float upright = smoothstep(-0.4, 0.4, ca);
-  float wet = near * mix(1.0 - upright, upright, low);
-  // ripples look finer toward the far shore
-  float lz = log(d + 0.04);
-  float w1 = sin(lz * 17.0 + p * 34.0 + 2.5 * sin(s.x * 4.0 + p * 6.0));
-  float w2 = sin(lz * 31.0 + p * 47.0 - s.x * 9.0 + 2.0 * sin(s.x * 7.0 - p * 5.0));
-  float wave = w1 + 0.6 * w2;
-  s += vec2(0.012, 0.02) * wave * wet * ripples * smoothstep(0.0, 0.2, d);
-
-  float field = 0.5 * sin(lz * 9.0 + p * 10.0 + 2.0 * sin(s.x * 3.5 + 1.0)) + 0.35 * sin(lz * 15.0 - p * 9.0 + s.x * 8.0) + 0.15 * w2;
-  vec2 x = clamp(vec2(1.0 - p, p) / 0.3, 0.0, 1.0);
-  // starts at once, then settles
-  vec2 t = x * (1.0 + x - x * x);
-  t.x = 1.0 - t.x;
-  vec2 shown = smoothstep(-0.25, 0.25, field - 1.26 + 2.52 * t);
-  float m = mix(shown.x, shown.y, low);
-
-  vec4 c = mix(pm(getFromColor(mirror(s / asp + 0.5))), pm(getToColor(mirror(0.5 - s / asp))), m);
-  c.rgb *= mix(vec3(1.0), vec3(0.66, 0.84, 0.95), wet * tint);
-  c.rgb *= 1.0 - 0.5 * wet * tint * exp(-d * 25.0);
-  c.rgb += 0.12 * c.a * wet * ripples * smoothstep(0.8, 1.5, wave) * smoothstep(0.0, 0.1, d);
-  c.rgb += 0.5 * c.a * ripples * near * exp(-d * 180.0);
-  return c.a > 0.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0);
+vec4 straight(vec4 c){return c.a>0.00001?vec4(c.rgb/c.a,c.a):vec4(0.0);}
+vec2 rotated(vec2 p,float a){float c=cos(a),s=sin(a);return vec2(c*p.x-s*p.y,s*p.x+c*p.y);}
+vec4 transition(vec2 uv){
+ bool outgoing=progress<0.5;
+ float side=outgoing?1.0:-1.0;
+ float t=clamp(outgoing?progress*2.0:(1.0-progress)*2.0,0.0,1.0);
+ if(t<0.0001)return straight(readColor(uv));
+ // Acceleration is concentrated toward the cut; exact identity at both ends.
+ float k=t*t*(2.0-t);
+ vec2 q=uv-0.5;
+ vec4 sum=vec4(0.0);
+ float weights=0.0;
+ if(effect==0){
+  // Horizontal camera whip: outgoing moves left, incoming settles from right.
+  // A weighted line kernel approximates the shutter smear seen near the hard cut.
+  float offset=side*0.095*k;
+  float spread=0.52*pow(t,1.65);
+  for(int i=0;i<41;i++){
+   float a=float(i)/40.0-0.5;
+   float w=1.0-0.65*abs(2.0*a);
+   sum+=readColor(vec2(uv.x+offset+a*spread,uv.y))*w;weights+=w;
+  }
+  return straight(sum/weights);
+ }else if(effect==1){
+  // Outgoing zooms into the picture; incoming starts zoomed out with mirrored edges.
+  // Radial exposure smear and subtle red/blue separation peak at the cut.
+  float scale=outgoing?mix(1.0,1.60,k):mix(1.0,0.68,k);
+  float spread=(outgoing?0.24:0.41)*pow(t,1.6);
+  float chroma=0.028*k*k;
+  for(int i=0;i<15;i++){
+   float a=float(i)/14.0-0.5;
+   float w=1.0-0.55*abs(2.0*a);
+   vec2 p=q*(1.0/scale+a*spread);
+   vec4 g=readColor(0.5+p);
+   vec4 r=readColor(0.5+p*(1.0+chroma));
+   vec4 b=readColor(0.5+p*(1.0-chroma));
+   sum+=vec4(r.r,g.g,b.b,g.a)*w;weights+=w;
+  }
+  return straight(sum/weights);
+ }else if(effect==2){
+  // Roll through a short opposite-angle cut, with angular shutter blur and a light punch.
+  vec2 asp=vec2(ratio,1.0);
+  float angle=-side*0.45*pow(t,1.45);
+  float angularSpread=(outgoing?0.43:0.82)*pow(t,2.0);
+  float zoom=1.0+0.23*k;
+  for(int i=0;i<19;i++){
+   float a=float(i)/18.0-0.5;
+   float w=1.0-0.60*abs(2.0*a);
+   vec2 p=rotated(q*asp,angle+a*angularSpread)/(asp*(zoom+a*.11*k));
+   sum+=readColor(0.5+p)*w;weights+=w;
+  }
+  return straight(sum/weights);
+ }else{
+  // Diagonal slice: hard diagonal seams with staggered lateral translations.
+  // Fixed bands avoid random flicker and restore the original framing at the endpoints.
+  float band=floor((uv.x+uv.y*0.82)*3.8);
+  float stagger=0.67+0.33*mod(band*3.0+1.0,5.0)/4.0;
+  float displacement=side*(0.11+0.49*stagger)*pow(t,1.45);
+  float zoom=1.0+0.20*k;
+  vec2 p=0.5+q/zoom+vec2(displacement,-displacement*0.055);
+  float spread=0.027*k*k;
+  for(int i=0;i<5;i++){
+   float a=float(i)/4.0-0.5;
+   sum+=readColor(p+vec2(a*spread,0.0));weights+=1.0;
+  }
+  return straight(sum/weights);
+ }
 }`;
-const TRANSITION_PRESETS={water:{name:'Water Reflection',duration:1.0}};
-const WATER_SETTINGS={ripples:.5,tint:.6,clockwise:false};
-function retainWaterTransitions(list){
- return (Array.isArray(list)?list:[]).filter(t=>t.type==='water'&&Number.isFinite(t.cut)&&Number.isFinite(t.duration)&&t.duration>0).map(t=>({...t,duration:Math.min(1,t.duration)}));
+const TRANSITION_PRESETS={
+ whip:{name:'Whip Pan',duration:1.00,effect:0},
+ zoom:{name:'Zoom Blur',duration:.46,effect:1},
+ spin:{name:'Spin Zoom',duration:.60,effect:2},
+ slice:{name:'Diagonal Slice',duration:.72,effect:3}
+};
+function retainMotionTransitions(list){
+ return (Array.isArray(list)?list:[]).filter(t=>Object.hasOwn(TRANSITION_PRESETS,t.type)&&Number.isFinite(t.cut)&&Number.isFinite(t.duration)&&t.duration>0).map(t=>({...t,duration:Math.min(TRANSITION_PRESETS[t.type].duration,t.duration)}));
 }
 function footageAt(t){
  const b=videoBounds(),index=b.findIndex((s,i)=>i<b.length-1&&t>=s&&t<b[i+1]);
@@ -1944,7 +1970,7 @@ function footageAt(t){
  }
  return null;
 }
-function waterPair(cut){
+function motionPair(cut){
  const bounds=videoBounds(),i=bounds.findIndex(x=>Math.abs(x-cut)<.00001);
  if(i<=0||i>=bounds.length-1)return null;
  const left=footageAt(cut-Math.min(.0001,(cut-bounds[i-1])/2));
@@ -1954,34 +1980,34 @@ function waterPair(cut){
  left.end=cut;
  return {left,right,maxDuration:Math.min(1,2*(cut-Math.max(left.start,bounds[i-1])),2*(Math.min(right.end,bounds[i+1])-cut))};
 }
-function waterTransitionInfo(tr){
- if(tr.type!=='water')return null;
- const pair=waterPair(tr.cut);if(!pair||pair.maxDuration<=0)return null;
+function motionTransitionInfo(tr){
+ if(!Object.hasOwn(TRANSITION_PRESETS,tr.type))return null;
+ const pair=motionPair(tr.cut);if(!pair||pair.maxDuration<=0)return null;
  const length=Math.min(tr.duration,pair.maxDuration),start=tr.cut-length/2;
  return {...pair,tr,length,start,end:tr.cut+length/2};
 }
 function activeFootageTransition(){
  for(const tr of footageTransitions){
   if(currentTime<tr.cut-tr.duration/2||currentTime>tr.cut+tr.duration/2)continue;
-  const info=waterTransitionInfo(tr);
+  const info=motionTransitionInfo(tr);
   if(info&&currentTime>=info.start&&currentTime<=info.end)return info;
  }
  return null;
 }
-let waterRenderer=null,waterError='',waterRepaint=0;
-const waterSources=[null,null];
-const waterCanvases=[document.createElement('canvas'),document.createElement('canvas')];
-function waterReport(message){
- if(waterError!==message){waterError=message;$('transitionStatus').textContent=message;console.warn(message);}
+let motionRenderer=null,motionError='',motionRepaint=0;
+const motionSources=[null,null];
+const motionCanvases=[document.createElement('canvas'),document.createElement('canvas')];
+function motionReport(message){
+ if(motionError!==message){motionError=message;$('transitionStatus').textContent=message;console.warn(message);}
 }
-function getWaterRenderer(){
- if(waterRenderer&&!waterRenderer.gl.isContextLost())return waterRenderer;
+function getMotionRenderer(){
+ if(motionRenderer&&!motionRenderer.gl.isContextLost())return motionRenderer;
  const canvas=document.createElement('canvas');
  const gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,preserveDrawingBuffer:true,antialias:false});
  if(!gl)throw new Error('WebGL unavailable. Enable hardware acceleration in Chrome.');
  const compile=(type,source)=>{
   const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);
-  if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){const log=gl.getShaderInfoLog(shader);gl.deleteShader(shader);throw new Error('Water Reflection shader: '+log);}
+  if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){const log=gl.getShaderInfoLog(shader);gl.deleteShader(shader);throw new Error('Motion transition shader: '+log);}
   return shader;
  };
  const vs=compile(gl.VERTEX_SHADER,`
@@ -1996,81 +2022,70 @@ function getWaterRenderer(){
  precision mediump float;
  #endif
  varying vec2 uv;
- uniform sampler2D fromTexture;
- uniform sampler2D toTexture;
- uniform float progress;
- uniform float ratio;
- vec4 getFromColor(vec2 p){return texture2D(fromTexture,p);}
- vec4 getToColor(vec2 p){return texture2D(toTexture,p);}
- `+WATER_REFLECTION_GLSL+`
+ `+MOTION_GLSL+`
  void main(){gl_FragColor=transition(uv);}
  `);
  const program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);
  gl.deleteShader(vs);gl.deleteShader(fs);
- if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error('Water Reflection shader: '+gl.getProgramInfoLog(program));
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error('Motion transition shader: '+gl.getProgramInfoLog(program));
  gl.useProgram(program);
  const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
  const pos=gl.getAttribLocation(program,'position');gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
- const textures=[0,1].map(i=>{
-  const texture=gl.createTexture();gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,texture);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  return texture;
- });
- const uniforms=Object.fromEntries(['fromTexture','toTexture','progress','ratio','ripples','tint','clockwise'].map(n=>[n,gl.getUniformLocation(program,n)]));
- gl.uniform1i(uniforms.fromTexture,0);gl.uniform1i(uniforms.toTexture,1);
- gl.uniform1f(uniforms.ripples,WATER_SETTINGS.ripples);gl.uniform1f(uniforms.tint,WATER_SETTINGS.tint);gl.uniform1i(uniforms.clockwise,WATER_SETTINGS.clockwise?1:0);
- canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();waterRenderer=null;waterReport('Water Reflection: WebGL context lost.');});
- waterRenderer={canvas,gl,program,textures,uniforms};
- return waterRenderer;
+ const texture=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ const uniforms=Object.fromEntries(['sourceTexture','progress','ratio','effect'].map(n=>[n,gl.getUniformLocation(program,n)]));
+ gl.uniform1i(uniforms.sourceTexture,0);
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();motionRenderer=null;motionReport('Motion transition: WebGL context lost.');});
+ motionRenderer={canvas,gl,program,texture,uniforms};
+ return motionRenderer;
 }
-function renderWaterShader(from,to,p){
- const {canvas,gl,textures,uniforms}=getWaterRenderer();
+function renderMotionShader(frame,p,type){
+ const {canvas,gl,texture,uniforms}=getMotionRenderer();
  if(canvas.width!==stage.width||canvas.height!==stage.height){canvas.width=stage.width;canvas.height=stage.height;}
  gl.viewport(0,0,canvas.width,canvas.height);
- for(const [i,frame] of [from,to].entries()){
-  gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,textures[i]);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,frame);
- }
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,frame);
  gl.uniform1f(uniforms.progress,Math.max(0,Math.min(1,p)));
  gl.uniform1f(uniforms.ratio,stage.width/stage.height);
+ gl.uniform1i(uniforms.effect,TRANSITION_PRESETS[type].effect);
  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
- const error=gl.getError();if(error!==gl.NO_ERROR)throw new Error('Water Reflection WebGL render failed ('+error+').');
+ const error=gl.getError();if(error!==gl.NO_ERROR)throw new Error('Motion transition render failed ('+error+').');
  return canvas;
 }
-function scheduleWaterPaint(){
- if(exportRunning||isPlaying||waterRepaint)return;
- waterRepaint=requestAnimationFrame(()=>{waterRepaint=0;if(!exportRunning&&activeFootageTransition())paint();});
+function scheduleMotionPaint(){
+ if(exportRunning||isPlaying||motionRepaint)return;
+ motionRepaint=requestAnimationFrame(()=>{motionRepaint=0;if(!exportRunning&&activeFootageTransition())paint();});
 }
-function releaseWaterSources(){
- for(let i=0;i<waterSources.length;i++){
-  const entry=waterSources[i];if(!entry)continue;
-  entry.el.pause();entry.el.removeAttribute('src');entry.el.load();waterSources[i]=null;
+function releaseMotionSources(){
+ for(let i=0;i<motionSources.length;i++){
+  const entry=motionSources[i];if(!entry)continue;
+  entry.el.pause();entry.el.removeAttribute('src');entry.el.load();motionSources[i]=null;
  }
 }
-function waterVideo(side,index){
- const v=side.item,old=waterSources[index];
+function motionVideo(side,index){
+ const v=side.item,old=motionSources[index];
  if(old&&old.url===v.url)return old.el;
  if(old){old.el.pause();old.el.removeAttribute('src');old.el.load();}
  const el=document.createElement('video');
  el.muted=true;el.playsInline=true;el.preload='auto';el.crossOrigin='anonymous';
- el.addEventListener('loadeddata',scheduleWaterPaint);el.addEventListener('seeked',scheduleWaterPaint);
- el.addEventListener('error',()=>{if(waterSources[index]?.el===el)waterReport('Water Reflection: ফুটেজ লোড করা যায়নি।');});
- waterSources[index]={url:v.url,el};el.src=v.url;
+ el.addEventListener('loadeddata',scheduleMotionPaint);el.addEventListener('seeked',scheduleMotionPaint);
+ el.addEventListener('error',()=>{if(motionSources[index]?.el===el)motionReport('Motion transition: ফুটেজ লোড করা যায়নি।');});
+ motionSources[index]={url:v.url,el};el.src=v.url;
  return el;
 }
-function waterSample(side,time){
+function motionSample(side,time){
  // A centered transition: each clip runs on its own side of the cut.
  // The opposite side retains its boundary frame; no source is read beyond trim.
  return Math.max(side.start,Math.min(side.end-Math.min(.001,(side.end-side.start)/2),time));
 }
-function waterVideoTime(side,sample){
+function motionVideoTime(side,sample){
  return Math.max(0,Math.min(videoSourceDuration(side.item)-.001,(sample-side.start)*videoPlaybackRate(side.item)));
 }
-function syncWaterVideo(side,index,sample,allowPlay){
- const el=waterVideo(side,index),v=side.item,desired=waterVideoTime(side,sample);
+function syncMotionVideo(side,index,sample,allowPlay){
+ const el=motionVideo(side,index),v=side.item,desired=motionVideoTime(side,sample);
  if(el.readyState<2||el.seeking)return null;
  const playing=allowPlay&&isPlaying&&currentTime>=side.start&&currentTime<side.end;
  if(Math.abs(el.currentTime-desired)>(playing?.12:.006)){
@@ -2080,19 +2095,19 @@ function syncWaterVideo(side,index,sample,allowPlay){
  else el.pause();
  return el;
 }
-function pauseWaterSources(){for(const source of waterSources)source?.el.pause();}
-function warmWaterSources(){
- pauseWaterSources();
- const tr=footageTransitions.find(t=>t.type==='water'&&t.cut>=currentTime&&t.cut-currentTime<=1.3);
+function pauseMotionSources(){for(const source of motionSources)source?.el.pause();}
+function warmMotionSources(){
+ pauseMotionSources();
+ const tr=footageTransitions.find(t=>Object.hasOwn(TRANSITION_PRESETS,t.type)&&t.cut>=currentTime&&t.cut-currentTime<=1.3);
  if(!tr)return;
- const info=waterTransitionInfo(tr);if(!info)return;
+ const info=motionTransitionInfo(tr);if(!info)return;
  [info.left,info.right].forEach((side,index)=>{
-  if(side.kind==='video')syncWaterVideo(side,index,waterSample(side,info.start),false);
-  else waterSources[index]?.el.pause();
+  if(side.kind==='video')syncMotionVideo(side,index,motionSample(side,info.start),false);
+  else motionSources[index]?.el.pause();
  });
 }
-function drawWaterSide(side,index,sample,el){
- const frame=waterCanvases[index];
+function drawMotionSide(side,index,sample,el){
+ const frame=motionCanvases[index];
  if(frame.width!==stage.width||frame.height!==stage.height){frame.width=stage.width;frame.height=stage.height;}
  const savedCtx=ctx,savedTime=currentTime,savedDrop=dropPreview;
  ctx=frame.getContext('2d');currentTime=sample;dropPreview=null;
@@ -2107,44 +2122,54 @@ function drawWaterSide(side,index,sample,el){
 }
 function applyFootageTransition(info=activeFootageTransition()){
  if(!info)return false;
- const sides=[info.left,info.right],samples=sides.map(side=>waterSample(side,currentTime));
- const videos=sides.map((side,i)=>{if(side.kind==='video')return syncWaterVideo(side,i,samples[i],true);waterSources[i]?.el.pause();return null;});
- if(sides.some((side,i)=>side.kind==='video'?!videos[i]:!side.item.img?.complete||!side.item.img?.naturalWidth))return false;
+ const p=Math.max(0,Math.min(1,(currentTime-info.start)/info.length));
+ // Compare absolute time, not rounded progress, so exact-cut export selects incoming.
+ const index=currentTime<info.tr.cut?0:1,side=index===0?info.left:info.right;
+ const sample=motionSample(side,currentTime);
+ // Pre-seek the incoming decoder before the edit; independent video elements
+ // also support adjacent clips sourced from the same URL.
+ const opposite=index===0?info.right:info.left;
+ if(index===0&&opposite.kind==='video'&&!exportRunning)syncMotionVideo(opposite,1,opposite.start,false);
+ else motionSources[1-index]?.el.pause();
+ const el=side.kind==='video'?syncMotionVideo(side,index,sample,true):null;
+ if(side.kind==='image')motionSources[index]?.el.pause();
+ if(side.kind==='video'?!el:!side.item.img?.complete||!side.item.img?.naturalWidth)return false;
  try{
-  const frames=sides.map((side,i)=>drawWaterSide(side,i,samples[i],videos[i]));
-  const glFrame=renderWaterShader(frames[0],frames[1],(currentTime-info.start)/info.length);
+  const frame=drawMotionSide(side,index,sample,el);
+  const glFrame=renderMotionShader(frame,p,info.tr.type);
   ctx.clearRect(0,0,stage.width,stage.height);ctx.drawImage(glFrame,0,0);
-  if(waterError){waterError='';$('transitionStatus').textContent='Water Reflection · Ready';}
+  if(motionError){motionError='';$('transitionStatus').textContent=TRANSITION_PRESETS[info.tr.type].name+' · Ready';}
   return true;
- }catch(e){waterReport(e.message);return false;}
+ }catch(e){motionReport(e.message);return false;}
 }
-async function prepareWaterExport(info){
+async function prepareMotionExport(info){
  if(!info)return;
- getWaterRenderer();
- await Promise.all([info.left,info.right].map(async(side,i)=>{
+ getMotionRenderer();
+ const i=currentTime<info.tr.cut?0:1,side=i===0?info.left:info.right;
+ await (async()=>{
   if(side.kind==='image'){
    if(!side.item.img.complete)await side.item.img.decode();
-   if(!side.item.img.naturalWidth)throw new Error('Water Reflection: image unavailable.');
+   if(!side.item.img.naturalWidth)throw new Error('Motion transition: image unavailable.');
    return;
   }
-  const el=waterVideo(side,i);el.pause();
+  const el=motionVideo(side,i);el.pause();
   if(el.readyState<2)await new Promise((resolve,reject)=>{
    const cleanup=()=>{clearTimeout(timer);el.removeEventListener('loadeddata',ready);el.removeEventListener('error',failed);};
-   const ready=()=>{cleanup();resolve();},failed=()=>{cleanup();reject(new Error('Water Reflection: footage unavailable.'));};
+   const ready=()=>{cleanup();resolve();},failed=()=>{cleanup();reject(new Error('Motion transition: footage unavailable.'));};
    const timer=setTimeout(failed,120000);
    el.addEventListener('loadeddata',ready);el.addEventListener('error',failed);
    if(el.error)failed();else if(el.readyState>=2)ready();
   });
   if(el.seeking)await waitForVideoSeek(el);
-  const t=waterVideoTime(side,waterSample(side,currentTime));
+  const t=motionVideoTime(side,motionSample(side,currentTime));
   if(Math.abs(el.currentTime-t)>.0005){el.currentTime=t;await waitForVideoSeek(el);}
- }));
+ })();
 }
 function paint(){
  paintBase();
  const tr=(exportRunning||(!editItem&&!videoEditing&&!dropPreview&&!blurDrag))?activeFootageTransition():null;
  const rendered=tr?applyFootageTransition(tr):false;
- if(!tr)warmWaterSources();
+ if(!tr)warmMotionSources();
  if(!rendered)applyBlurRegions();
  paintTextLayer();
  return rendered;
@@ -2318,7 +2343,7 @@ function render(){
   }
   clip.addEventListener('mouseenter',()=>showFrameCapture(v));clip.addEventListener('mouseleave',()=>scheduleHideFrameCapture(v));$('imageTrack').append(clip);
  });
- footageTransitions.forEach(tr=>{const info=waterTransitionInfo(tr);if(!info)return;const mark=document.createElement('div');mark.className='transition-marker';mark.style.left=(tr.cut*scale)+'px';mark.style.width=Math.max(12,info.length*scale)+'px';mark.title=`${TRANSITION_PRESETS[tr.type]?.name||'Transition'} · ${tr.cut.toFixed(2)}s`;$('imageTrack').append(mark);});
+ footageTransitions.forEach(tr=>{const info=motionTransitionInfo(tr);if(!info)return;const mark=document.createElement('div');mark.className='transition-marker';mark.style.left=(tr.cut*scale)+'px';mark.style.width=Math.max(12,info.length*scale)+'px';mark.title=`${TRANSITION_PRESETS[tr.type]?.name||'Transition'} · ${tr.cut.toFixed(2)}s`;$('imageTrack').append(mark);});
  if(audioURL){const clip=document.createElement('div');clip.className='clip audio-clip';clip.style.left='0px';clip.style.width=(duration*scale)+'px';clip.textContent='Audio: '+$('audioName').textContent;$('audioTrack').append(clip);drawAudioWave(clip)}
  [...new Set([...cuts,...manualMarkers])].forEach(t=>{for(const track of [$('textTrack'),$('imageTrack'),$('audioTrack')]){const m=document.createElement('div');m.className='marker';m.style.left=(t*scale)+'px';track.append(m)}});
  setPlayhead(currentTime);
@@ -2539,8 +2564,8 @@ async function applyProjectState(snapshot){
  try{
   stopPlayback();endCrop();if(videoEditing)finishVideoEdit();
   for(const item of images)if(item.url)URL.revokeObjectURL(item.url);
-  for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();releaseWaterSources();
-  images=[];footageTransitions=retainWaterTransitions(snapshot.footageTransitions);videoClips=(snapshot.videoClips||[]).map(v=>({...v}));cuts=[...(snapshot.cuts||[])];manualMarkers=[...(snapshot.manualMarkers||[])];youtubeHistory=(snapshot.youtubeHistory||[]).map(v=>({...v}));textBoxes=(snapshot.textBoxes||[]).map(b=>({slot:b.slot,preservedEnd:b.preservedEnd,text:b.text||''}));activeTextBox=null;duration=Math.max(1,snapshot.duration||30,...cuts);
+  for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();releaseMotionSources();
+  images=[];footageTransitions=retainMotionTransitions(snapshot.footageTransitions);videoClips=(snapshot.videoClips||[]).map(v=>({...v}));cuts=[...(snapshot.cuts||[])];manualMarkers=[...(snapshot.manualMarkers||[])];youtubeHistory=(snapshot.youtubeHistory||[]).map(v=>({...v}));textBoxes=(snapshot.textBoxes||[]).map(b=>({slot:b.slot,preservedEnd:b.preservedEnd,text:b.text||''}));activeTextBox=null;duration=Math.max(1,snapshot.duration||30,...cuts);
   audioFile=snapshot.audio||null;if(audioURL)URL.revokeObjectURL(audioURL);audioURL='';audio.removeAttribute('src');audio.load();
   if(audioFile){audioURL=URL.createObjectURL(audioFile);audio.src=audioURL;$('audioName').textContent=audioFile.name;audio.onloadedmetadata=()=>{duration=Math.max(1,audio.duration||30,...cuts);render();syncBackgroundAudioQueue(true);};}
   else $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';
@@ -2566,7 +2591,7 @@ async function restoreProject(){
  try{
   const state=await overlayStore('project');
   if(state){
-   videoClips=state.videoClips||[];footageTransitions=retainWaterTransitions(state.footageTransitions);renderFootageBox();textBoxes=(state.textBoxes||[]).map(b=>({slot:b.slot,preservedEnd:b.preservedEnd,text:b.text||''}));youtubeHistory=(state.youtubeHistory||[]).map(x=>({...x,provider:x.provider||(x.videoId?'youtube':'facebook')}));
+   videoClips=state.videoClips||[];footageTransitions=retainMotionTransitions(state.footageTransitions);renderFootageBox();textBoxes=(state.textBoxes||[]).map(b=>({slot:b.slot,preservedEnd:b.preservedEnd,text:b.text||''}));youtubeHistory=(state.youtubeHistory||[]).map(x=>({...x,provider:x.provider||(x.videoId?'youtube':'facebook')}));
    // Recover history from newer footage records when the explicit history array is absent.
    for(const v of videoClips){if(v.sourceId&&!youtubeHistory.some(x=>x.videoId===v.sourceId))youtubeHistory.push({videoId:v.sourceId,url:v.sourceUrl||`https://www.youtube.com/watch?v=${v.sourceId}`,title:v.sourceTitle||`YouTube video ${v.sourceId}`});}
    cuts=Array.isArray(state.cuts)?state.cuts:[];manualMarkers=Array.isArray(state.manualMarkers)?state.manualMarkers:[];duration=Math.max(30,...cuts);
@@ -2623,10 +2648,10 @@ async function renderFormatToPython(format,outputDir,baseName,totalFrames){
     const sourceT=Math.max(0,Math.min(videoSourceDuration(active)-.001,(t-active.slot)*videoPlaybackRate(active)));
     if(Math.abs(el.currentTime-sourceT)>0.0005){el.currentTime=sourceT;await waitForVideoSeek(el);}
    }
-   const water=activeFootageTransition();
-   if(water)await prepareWaterExport(water);
+   const motion=activeFootageTransition();
+   if(motion)await prepareMotionExport(motion);
    updateVideo();const transitionRendered=paint();
-   if(water&&!transitionRendered)throw new Error(waterError||'Water Reflection: transition frame unavailable.');
+   if(motion&&!transitionRendered)throw new Error(motionError||'Motion transition frame unavailable.');
    // Give the browser a paint opportunity before taking this exact timestamp.
    await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
    const png=await canvasPngBlob(stage);
@@ -2681,7 +2706,7 @@ $('resetProject').onclick=async()=>{
  stopPlayback();endCrop();audio.onloadedmetadata=null;audio.removeAttribute('src');audio.load();
  if(audioURL)URL.revokeObjectURL(audioURL);audioURL='';audioFile=null;
  for(const item of images)URL.revokeObjectURL(item.url);
- for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();releaseWaterSources();images=[];footageTransitions=[];selectedLayer=null;selectedTextLayer=null;textBoxes=[];activeTextBox=null;cuts=[];manualMarkers=[];videoClips=[];videoDraft=null;hideVideo();dropPreview=null;duration=30;currentTime=0;youtubeHistory=[];renderVideoHistory();undoStack=[];redoStack=[];lastHistorySnapshot=null;bgAudioEnabled=false;window.__bgAudioSourceReady=false;syncBackgroundAudioQueue(false);
+ for(const el of localVideos.values()){el.pause();el.removeAttribute('src');el.load();}localVideos.clear();releaseMotionSources();images=[];footageTransitions=[];selectedLayer=null;selectedTextLayer=null;textBoxes=[];activeTextBox=null;cuts=[];manualMarkers=[];videoClips=[];videoDraft=null;hideVideo();dropPreview=null;duration=30;currentTime=0;youtubeHistory=[];renderVideoHistory();undoStack=[];redoStack=[];lastHistorySnapshot=null;bgAudioEnabled=false;window.__bgAudioSourceReady=false;syncBackgroundAudioQueue(false);
  $('audioName').textContent='এখানে অডিও দিন বা ক্লিক করুন';$('imageName').textContent='ইমেজ দিন বা ক্লিক করুন';$('cutText').value='';
  stopTimelineScroll();trackArea.scrollLeft=0;$('textInputArea').value='';scriptArea.value='';for(const input of document.querySelectorAll('input[type=file]'))input.value='';renderFootageBox();render();saveProject();await projectQueue;
 };
