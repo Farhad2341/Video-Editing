@@ -402,11 +402,11 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
     </div>
     <div id="transitionPane" hidden aria-label="Transition presets">
      <div class="transition-grid">
-      <button class="transition-option" type="button" data-transition="zoom"><span class="transition-swatch" style="background:radial-gradient(circle at 50% 50%,#d9efff 0 8%,#5799d7 20%,#172638 68%)"></span><span><b>Zoom Blur</b><small>Fast push-in · 0.35s</small></span></button>
-      <button class="transition-option" type="button" data-transition="whip"><span class="transition-swatch" style="background:linear-gradient(105deg,#101b29 0 28%,#a9d5ff 44%,#314d6b 57%,#101b29 76%)"></span><span><b>Whip Pan</b><small>Directional motion · 0.30s</small></span></button>
-      <button class="transition-option" type="button" data-transition="spin"><span class="transition-swatch" style="background:conic-gradient(from 35deg,#d4eaff,#243b59,#8ebdf0,#18283b,#d4eaff)"></span><span><b>Spin Zoom</b><small>Rotation + scale · 0.40s</small></span></button>
-      <button class="transition-option" type="button" data-transition="push"><span class="transition-swatch" style="background:linear-gradient(90deg,#172638 0 48%,#8fc8ff 49% 100%)"></span><span><b>Push Slide</b><small>Clean directional push · 0.35s</small></span></button>
-      <button class="transition-option" type="button" data-transition="flash"><span class="transition-swatch" style="background:radial-gradient(circle,#fff 0 8%,#9dcfff 22%,#263b56 60%,#101923 100%)"></span><span><b>Flash Zoom</b><small>Quick impact · 0.25s</small></span></button>
+      <button class="transition-option" type="button" data-transition="zoom"><span class="transition-swatch" style="background:radial-gradient(circle at 50% 50%,#d9efff 0 8%,#5799d7 24%,#172638 72%)"></span><span><b>Velocity Zoom</b><small>Fast zoom + lens blur · 0.32s</small></span></button>
+      <button class="transition-option" type="button" data-transition="whip"><span class="transition-swatch" style="background:linear-gradient(105deg,#15283d 0 20%,#a9d5ff 42%,#527da8 56%,#15283d 82%)"></span><span><b>Whip Motion</b><small>Directional motion trails · 0.28s</small></span></button>
+      <button class="transition-option" type="button" data-transition="spin"><span class="transition-swatch" style="background:conic-gradient(from 35deg,#d4eaff,#243b59,#8ebdf0,#18283b,#d4eaff)"></span><span><b>Spin Blur</b><small>Rotational blur + punch · 0.34s</small></span></button>
+      <button class="transition-option" type="button" data-transition="push"><span class="transition-swatch" style="background:linear-gradient(90deg,#172638 0 42%,#8fc8ff 50%,#314d6b 100%)"></span><span><b>Dynamic Push</b><small>Directional push + blur · 0.30s</small></span></button>
+      <button class="transition-option" type="button" data-transition="diagonal"><span class="transition-swatch" style="background:linear-gradient(135deg,#172638 0 35%,#9bcfff 48%,#314d6b 62%,#172638 100%)"></span><span><b>Diagonal Sweep</b><small>Diagonal motion + zoom · 0.32s</small></span></button>
      </div>
      <div id="transitionStatus" aria-live="polite">Playhead-কে Footage Cut-এর কাছে রাখুন, তারপর একটি Transition নির্বাচন করুন।</div>
     </div>
@@ -1861,7 +1861,15 @@ function paintTextLayer(){
 }
 const transitionFrameCanvas=document.createElement('canvas');
 let transitionFrameCtx=null;
-const TRANSITION_PRESETS={zoom:{name:'Zoom Blur',duration:.35},whip:{name:'Whip Pan',duration:.30},spin:{name:'Spin Zoom',duration:.40},push:{name:'Push Slide',duration:.35},flash:{name:'Flash Zoom',duration:.25},fade:{name:'Flash Zoom',duration:.25},bottom:{name:'Push Slide',duration:.35},wipe:{name:'Whip Pan',duration:.30}};
+const TRANSITION_PRESETS={
+ zoom:{name:'Velocity Zoom',duration:.32},
+ whip:{name:'Whip Motion',duration:.28},
+ spin:{name:'Spin Blur',duration:.34},
+ push:{name:'Dynamic Push',duration:.30},
+ diagonal:{name:'Diagonal Sweep',duration:.32},
+ // Keep older saved projects compatible; legacy looks map to the nearest non-fade motion preset.
+ flash:{name:'Velocity Zoom',duration:.32},fade:{name:'Velocity Zoom',duration:.32},bottom:{name:'Dynamic Push',duration:.30},wipe:{name:'Whip Motion',duration:.28}
+};
 function activeFootageTransition(){return footageTransitions.find(t=>currentTime>=t.cut-t.duration/2&&currentTime<=t.cut+t.duration/2);}
 function applyFootageTransition(){
  const tr=activeFootageTransition();if(!tr)return;
@@ -1869,21 +1877,31 @@ function applyFootageTransition(){
  if(!transitionFrameCtx)transitionFrameCtx=transitionFrameCanvas.getContext('2d');
  transitionFrameCtx.clearRect(0,0,stage.width,stage.height);transitionFrameCtx.drawImage(stage,0,0);
  const start=tr.cut-tr.duration/2,p=Math.max(0,Math.min(1,(currentTime-start)/Math.max(.001,tr.duration)));
- const type=({fade:'flash',bottom:'push',wipe:'whip'})[tr.type]||tr.type;
- const ease=p*p*(3-2*p),w=stage.width,h=stage.height,centerX=w/2,centerY=h/2;
- ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.filter='none';ctx.fillStyle='#050805';ctx.fillRect(0,0,w,h);
+ const pulse=Math.sin(Math.PI*p);if(pulse<=.001)return;
+ const type=({flash:'zoom',fade:'zoom',bottom:'push',wipe:'whip'})[tr.type]||tr.type;
+ const w=stage.width,h=stage.height,cx=w/2,cy=h/2;
+ const side=currentTime<tr.cut?-1:1;
+ // Keep the original frame underneath every effect: no black frames, black fill, or fade-out.
+ // The transformed, blurred image is layered over it for a fast Composer-style motion accent.
+ const draw=(opts={})=>{
+  const scale=opts.scale||1,rot=opts.rot||0,dx=opts.dx||0,dy=opts.dy||0,blur=opts.blur||0,alpha=opts.alpha??1;
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=alpha;ctx.filter=blur>0?`blur(${blur}px)`:'none';
+  ctx.translate(cx+dx,cy+dy);ctx.rotate(rot);ctx.scale(scale,scale);ctx.drawImage(transitionFrameCanvas,-cx,-cy,w,h);ctx.restore();
+ };
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.filter='none';
  if(type==='zoom'){
-  const scale=1.28-.28*ease;ctx.filter=`blur(${(1-ease)*10}px)`;ctx.translate(centerX,centerY);ctx.scale(scale,scale);ctx.drawImage(transitionFrameCanvas,-centerX,-centerY,w,h);
+  draw({scale:1+.14*pulse,blur:1+7*pulse,alpha:.96});
  }else if(type==='whip'){
-  const direction=currentTime<tr.cut?-1:1,local=currentTime<tr.cut?Math.min(1,(currentTime-start)/(tr.duration/2)):Math.min(1,(currentTime-tr.cut)/(tr.duration/2));
-  const travel=currentTime<tr.cut?local:1-local;ctx.filter=`blur(${Math.sin(Math.PI*local)*18}px)`;ctx.translate(direction*travel*w*.72,0);ctx.drawImage(transitionFrameCanvas,0,0);
+  // Two short directional trails create the fast horizontal whip impression.
+  draw({scale:1.12,dx:side*-w*.045*pulse,blur:3+10*pulse,alpha:.30});
+  draw({scale:1.10,dx:side*w*.025*pulse,blur:2+7*pulse,alpha:.42});
+  draw({scale:1.035,dx:side*w*.012*pulse,blur:1+4*pulse,alpha:.96});
  }else if(type==='spin'){
-  const angle=(1-ease)*.11,scale=1.22-.22*ease;ctx.filter=`blur(${(1-ease)*7}px)`;ctx.translate(centerX,centerY);ctx.rotate(angle);ctx.scale(scale,scale);ctx.drawImage(transitionFrameCanvas,-centerX,-centerY,w,h);
+  draw({scale:1+.12*pulse,rot:side*.12*pulse,blur:1+8*pulse,alpha:.96});
  }else if(type==='push'){
-  const local=currentTime<tr.cut?Math.min(1,(currentTime-start)/(tr.duration/2)):Math.min(1,(currentTime-tr.cut)/(tr.duration/2));
-  const x=currentTime<tr.cut?-ease*w*.32:(1-local)*w*.32;ctx.translate(x,0);ctx.drawImage(transitionFrameCanvas,0,0);
- }else if(type==='flash'){
-  const pulse=Math.max(0,1-Math.abs(p-.5)*2),scale=1.14-.14*ease;ctx.translate(centerX,centerY);ctx.scale(scale,scale);ctx.drawImage(transitionFrameCanvas,-centerX,-centerY,w,h);ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=pulse*.62;ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
+  draw({scale:1.12,dx:side*-w*.045*pulse,blur:1+6*pulse,alpha:.96});
+ }else if(type==='diagonal'){
+  draw({scale:1.13,dx:side*-w*.035*pulse,dy:-h*.035*pulse,rot:side*.025*pulse,blur:1+6*pulse,alpha:.96});
  }
  ctx.restore();
 }
