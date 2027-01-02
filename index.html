@@ -308,16 +308,22 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 .marker{pointer-events:none!important}
 #text-editor-controls{display:flex;align-items:center;justify-content:flex-start;gap:8px;flex:0 0 auto}
 .text-editor-controls button[aria-pressed="true"]{background:#54718f!important;border-color:#87a6c9!important;color:#fff!important}
-#transitionMenu{position:absolute;z-index:300;left:150px;top:43px;width:min(310px,calc(100% - 160px));padding:8px;background:#202832;border:1px solid #56677a;border-radius:7px;box-shadow:0 10px 28px #0009;display:flex;flex-direction:column;gap:5px}
-#transitionMenu[hidden]{display:none!important}
-.transition-option{display:flex;align-items:center;gap:9px;width:100%;padding:8px!important;text-align:left;background:#293544!important;border:1px solid #3e5064!important;color:#edf3fa!important;border-radius:5px!important}
-.transition-option:hover{background:#35485d!important;border-color:#8bb5df!important}
-.transition-swatch{width:34px;height:24px;flex:none;border-radius:3px;border:1px solid #9fb5cc;background:linear-gradient(90deg,#151c26 0 35%,#8cb8e8 35% 100%)}
-.transition-option small{display:block;color:#aebdcb;font-size:10px;font-weight:400;margin-top:2px}
-.transition-marker{position:absolute;top:20px;height:54px;width:14px;transform:translateX(-50%);z-index:6;pointer-events:none;border:1px solid #f5d38b;border-radius:3px;background:linear-gradient(135deg,#f6d58a66,#9ac8ff66);box-shadow:0 0 0 1px #121820}
-.transition-marker:after{content:'T';position:absolute;inset:0;display:grid;place-items:center;color:#fff;font:bold 9px Arial;text-shadow:0 1px 3px #000}
+#transitionPane{display:flex;flex:1 1 auto;min-height:0;flex-direction:column;gap:8px;overflow:auto}
+#transitionPane[hidden]{display:none!important}
+.transition-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-content:start}
+.transition-option{display:flex;align-items:center;gap:8px;min-width:0;min-height:58px;padding:7px!important;text-align:left;background:linear-gradient(145deg,#293544,#202832)!important;border:1px solid #435367!important;color:#edf3fa!important;border-radius:6px!important}
+.transition-option:hover{background:linear-gradient(145deg,#3b5068,#29394b)!important;border-color:#91bce5!important;transform:translateY(-1px)}
+.transition-option:active{transform:scale(.985)}
+.transition-swatch{width:48px;height:34px;flex:none;border-radius:4px;border:1px solid #70869d;overflow:hidden;position:relative;background:#111923}
+.transition-swatch:after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 20%,#cde7ff88 48%,transparent 72%);transform:translateX(-100%);animation:composerShine 1.8s ease-in-out infinite}
+@keyframes composerShine{to{transform:translateX(100%)}}
+.transition-option b{display:block;font-size:11px;line-height:1.25}
+.transition-option small{display:block;color:#aebdcb;font-size:9px;font-weight:400;margin-top:3px;line-height:1.25}
+#transitionStatus{min-height:15px;color:#b9c6d4;font-size:10px;line-height:1.35}
 #textInputPane,#scriptPane{display:flex;flex:1 1 auto;min-height:0;flex-direction:column;gap:7px}
 #scriptPane[hidden],#textInputPane[hidden]{display:none!important}
+.transition-marker{position:absolute;top:20px;height:54px;min-width:10px;transform:translateX(-50%);z-index:6;pointer-events:none;border:1px solid #d6e8ff;border-radius:3px;background:linear-gradient(135deg,#72b8ff88,#b68cff88);box-shadow:0 0 0 1px #121820,0 0 9px #75baff55}
+.transition-marker:after{content:'FX';position:absolute;inset:0;display:grid;place-items:center;color:#fff;font:bold 8px Arial;text-shadow:0 1px 3px #000}
 #textInputArea,#scriptInputArea{display:block;flex:1 1 auto;width:100%;min-height:130px;resize:vertical;padding:10px;line-height:1.55;white-space:pre-wrap;overflow:auto}
 #scriptSelectionWrap{position:relative;display:flex;flex:1 1 auto;min-height:0}
 #scriptInputArea{height:100%;min-height:130px}
@@ -388,18 +394,21 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
   <div class="video-import video-panel" id="videoPanel"><div class="video-import" style="display:none!important" aria-hidden="true"><input id="videoLink" placeholder="YouTube বা Facebook লিংক পেস্ট করুন"><div id="videoHistory" aria-label="Previously used YouTube videos"></div><div id="sourcePreview" style="position:relative;width:100%;aspect-ratio:16/9;background:#000"><button id="captureYouTubeFrame" type="button" class="secondary" disabled>Capture Frame (PNG)</button></div><button id="confirmVideo" class="confirm-compact" disabled>Confirm Selection</button><div id="clipEditor" class="clip-editor"><div id="clipRuler" class="clip-ruler"></div><div id="clipTrack" class="clip-track"><div id="clipSelectedRange"></div><input id="clipStart" type="range" min="0" max="0" step="0.001" value="0" aria-label="Start pin"><input id="clipEnd" type="range" min="0" max="0" step="0.001" value="0" aria-label="End pin"></div></div><button id="importVideo" class="secondary" style="display:none" disabled>ইমপোর্ট</button><button id="closeVideo" class="secondary">Close Preview</button><small id="videoStatus"></small></div>
    <section id="footageBox" aria-label="Footage box"><div class="footage-heading">Footage box</div><div class="footage-list" id="footageList"><span class="footage-empty">এখনো কোনো ফুটেজ যোগ হয়নি</span></div></section>
    <section id="textEditorPanel" aria-label="Text layer editor">
-    <div class="text-editor-controls"><button id="textInputTab" type="button" aria-pressed="true">Text Input</button><button id="scriptTab" type="button" aria-pressed="false">Script</button><button id="transitionTab" type="button" aria-expanded="false">Transition</button></div>
-    <div id="transitionMenu" hidden aria-label="Choose a transition">
-     <button class="transition-option" type="button" data-transition="fade"><span class="transition-swatch" style="background:linear-gradient(90deg,#080b10,#9ecbfa)"></span><span><b>Fade Through Black</b><small>০.৪০ সেকেন্ড · Smooth cinematic fade</small></span></button>
-     <button class="transition-option" type="button" data-transition="zoom"><span class="transition-swatch" style="background:radial-gradient(circle,#a9d5ff 0 20%,#24374d 65%)"></span><span><b>Zoom Burst</b><small>০.৩৫ সেকেন্ড · Fast cinematic zoom</small></span></button>
-     <button class="transition-option" type="button" data-transition="bottom"><span class="transition-swatch" style="background:linear-gradient(0deg,#9ecbfa 0 50%,#172231 50%)"></span><span><b>Bottom Slide</b><small>০.৪০ সেকেন্ড · Reveal from bottom</small></span></button>
-     <button class="transition-option" type="button" data-transition="wipe"><span class="transition-swatch" style="background:linear-gradient(90deg,#9ecbfa 0 50%,#172231 50%)"></span><span><b>Left Wipe</b><small>০.৩৫ সেকেন্ড · Clean directional reveal</small></span></button>
-     <button class="transition-option" type="button" data-transition="flash"><span class="transition-swatch" style="background:linear-gradient(110deg,#fff,#9ecbfa 45%,#172231)"></span><span><b>Flash Zoom</b><small>০.৩০ সেকেন্ড · Quick bright impact</small></span></button>
-    </div>
+    <div class="text-editor-controls"><button id="textInputTab" type="button" aria-pressed="true">Text</button><button id="scriptTab" type="button" aria-pressed="false">Script</button><button id="transitionTab" type="button" aria-pressed="false">Transition</button></div>
     <div id="textInputPane"><textarea id="textInputArea" placeholder="এখানে লেখা পেস্ট করুন..."></textarea></div>
     <div id="scriptPane" hidden>
      <div id="scriptSelectionWrap"><textarea id="scriptInputArea" placeholder="এখানে সম্পূর্ণ স্ক্রিপ্ট পেস্ট করুন। যে অংশটি Text Box-এ দিতে চান সেটি সিলেক্ট করুন..."></textarea><button id="scriptConfirm" type="button">Confirm</button></div>
      <div id="scriptStatus" aria-live="polite">স্ক্রিপ্ট থেকে অংশ সিলেক্ট করলে Confirm অপশন দেখাবে।</div>
+    </div>
+    <div id="transitionPane" hidden aria-label="Transition presets">
+     <div class="transition-grid">
+      <button class="transition-option" type="button" data-transition="zoom"><span class="transition-swatch" style="background:radial-gradient(circle at 50% 50%,#d9efff 0 8%,#5799d7 20%,#172638 68%)"></span><span><b>Zoom Blur</b><small>Fast push-in · 0.35s</small></span></button>
+      <button class="transition-option" type="button" data-transition="whip"><span class="transition-swatch" style="background:linear-gradient(105deg,#101b29 0 28%,#a9d5ff 44%,#314d6b 57%,#101b29 76%)"></span><span><b>Whip Pan</b><small>Directional motion · 0.30s</small></span></button>
+      <button class="transition-option" type="button" data-transition="spin"><span class="transition-swatch" style="background:conic-gradient(from 35deg,#d4eaff,#243b59,#8ebdf0,#18283b,#d4eaff)"></span><span><b>Spin Zoom</b><small>Rotation + scale · 0.40s</small></span></button>
+      <button class="transition-option" type="button" data-transition="push"><span class="transition-swatch" style="background:linear-gradient(90deg,#172638 0 48%,#8fc8ff 49% 100%)"></span><span><b>Push Slide</b><small>Clean directional push · 0.35s</small></span></button>
+      <button class="transition-option" type="button" data-transition="flash"><span class="transition-swatch" style="background:radial-gradient(circle,#fff 0 8%,#9dcfff 22%,#263b56 60%,#101923 100%)"></span><span><b>Flash Zoom</b><small>Quick impact · 0.25s</small></span></button>
+     </div>
+     <div id="transitionStatus" aria-live="polite">Playhead-কে Footage Cut-এর কাছে রাখুন, তারপর একটি Transition নির্বাচন করুন।</div>
     </div>
    </section></div>
    <div class="v-resizer" id="videoResizer" title="ডানে-বামে টেনে Video Clip Import-এর প্রস্থ পরিবর্তন করুন"></div>
@@ -751,33 +760,36 @@ function addTextBoxesForCuts(){
 }
 $('addTextBoxes').addEventListener('click',()=>{if(!restoringProject)addTextBoxesForCuts();});
 function setTextEditorMode(mode){
- const script=mode==='script';
- $('textInputTab').setAttribute('aria-pressed',String(!script));
- $('scriptTab').setAttribute('aria-pressed',String(script));
- $('textInputPane').hidden=script;
- $('scriptPane').hidden=!script;
- if(script)$('scriptInputArea').focus();else $('textInputArea').focus();
+ const isText=mode==='text',isScript=mode==='script',isTransition=mode==='transition';
+ $('textInputTab').setAttribute('aria-pressed',String(isText));
+ $('scriptTab').setAttribute('aria-pressed',String(isScript));
+ $('transitionTab').setAttribute('aria-pressed',String(isTransition));
+ $('textInputPane').hidden=!isText;
+ $('scriptPane').hidden=!isScript;
+ $('transitionPane').hidden=!isTransition;
+ if(isScript)$('scriptInputArea').focus();else if(isText)$('textInputArea').focus();
 }
-const transitionTab=$('transitionTab'),transitionMenu=$('transitionMenu');
-transitionTab.addEventListener('click',()=>{const opening=transitionMenu.hidden;transitionMenu.hidden=!opening;transitionTab.setAttribute('aria-expanded',String(opening));});
-document.addEventListener('pointerdown',e=>{if(!transitionMenu.hidden&&!transitionMenu.contains(e.target)&&e.target!==transitionTab){transitionMenu.hidden=true;transitionTab.setAttribute('aria-expanded','false');}});
+const transitionTab=$('transitionTab');
 function findNearestFootageCut(){
- const candidates=videoBounds().slice(1,-1).filter(t=>images.some(im=>im.slot!=null&&Math.abs(im.slot-t)<.001)||videoClips.some(v=>Math.abs(v.slot-t)<.001));
+ const candidates=videoBounds().slice(1,-1);
  if(!candidates.length)return null;
+ // Existing transitions are attached to their cut; selecting that same nearest cut replaces it.
  return candidates.reduce((best,t)=>Math.abs(t-currentTime)<Math.abs(best-currentTime)?t:best,candidates[0]);
 }
 function addFootageTransition(type){
  const preset=TRANSITION_PRESETS[type];if(!preset)return;
  const cut=findNearestFootageCut();
- if(cut===null){$('scriptStatus').textContent='Transition বসানোর জন্য আগে Footage লেয়ারে অন্তত একটি Cut Point থাকতে হবে।';transitionMenu.hidden=true;transitionTab.setAttribute('aria-expanded','false');return;}
+ if(cut===null){$('transitionStatus').textContent='Transition বসানোর জন্য Footage লেয়ারে অন্তত দুটি Clip এবং একটি Cut Point প্রয়োজন।';return;}
+ const previous=footageTransitions.find(t=>Math.abs(t.cut-cut)<.001);
  footageTransitions=footageTransitions.filter(t=>Math.abs(t.cut-cut)>.001);
  footageTransitions.push({cut,type,duration:preset.duration});footageTransitions.sort((a,b)=>a.cut-b.cut);
- transitionMenu.hidden=true;transitionTab.setAttribute('aria-expanded','false');
- $('scriptStatus').textContent=`${preset.name} যোগ হয়েছে · ${cut.toFixed(2)}s Footage Cut`;render();paint();saveProject();
+ $('transitionStatus').textContent=`${preset.name} ${previous?'Replace':'Added'} · Footage Cut ${cut.toFixed(2)}s`;
+ render();paint();saveProject();
 }
-transitionMenu.querySelectorAll('[data-transition]').forEach(button=>button.addEventListener('click',()=>addFootageTransition(button.dataset.transition)));
+document.querySelectorAll('#transitionPane [data-transition]').forEach(button=>button.addEventListener('click',()=>addFootageTransition(button.dataset.transition)));
 $('textInputTab').addEventListener('click',()=>setTextEditorMode('text'));
 $('scriptTab').addEventListener('click',()=>setTextEditorMode('script'));
+$('transitionTab').addEventListener('click',()=>setTextEditorMode('transition'));
 $('textInputArea').addEventListener('input',()=>{if(!activeTextBox)return;activeTextBox.text=$('textInputArea').value;paint();saveProject();});
 
 // Show Confirm only after the user releases the mouse, positioned at the selection end.
@@ -1849,26 +1861,29 @@ function paintTextLayer(){
 }
 const transitionFrameCanvas=document.createElement('canvas');
 let transitionFrameCtx=null;
-const TRANSITION_PRESETS={fade:{name:'Fade Through Black',duration:.40},zoom:{name:'Zoom Burst',duration:.35},bottom:{name:'Bottom Slide',duration:.40},wipe:{name:'Left Wipe',duration:.35},flash:{name:'Flash Zoom',duration:.30}};
-function activeFootageTransition(){return footageTransitions.find(t=>currentTime>=t.cut&&currentTime<t.cut+t.duration);}
+const TRANSITION_PRESETS={zoom:{name:'Zoom Blur',duration:.35},whip:{name:'Whip Pan',duration:.30},spin:{name:'Spin Zoom',duration:.40},push:{name:'Push Slide',duration:.35},flash:{name:'Flash Zoom',duration:.25},fade:{name:'Flash Zoom',duration:.25},bottom:{name:'Push Slide',duration:.35},wipe:{name:'Whip Pan',duration:.30}};
+function activeFootageTransition(){return footageTransitions.find(t=>currentTime>=t.cut-t.duration/2&&currentTime<=t.cut+t.duration/2);}
 function applyFootageTransition(){
  const tr=activeFootageTransition();if(!tr)return;
  if(transitionFrameCanvas.width!==stage.width||transitionFrameCanvas.height!==stage.height){transitionFrameCanvas.width=stage.width;transitionFrameCanvas.height=stage.height;}
  if(!transitionFrameCtx)transitionFrameCtx=transitionFrameCanvas.getContext('2d');
  transitionFrameCtx.clearRect(0,0,stage.width,stage.height);transitionFrameCtx.drawImage(stage,0,0);
- const p=Math.max(0,Math.min(1,(currentTime-tr.cut)/Math.max(.001,tr.duration)));
- const ease=1-Math.pow(1-p,3),w=stage.width,h=stage.height;
+ const start=tr.cut-tr.duration/2,p=Math.max(0,Math.min(1,(currentTime-start)/Math.max(.001,tr.duration)));
+ const type=({fade:'flash',bottom:'push',wipe:'whip'})[tr.type]||tr.type;
+ const ease=p*p*(3-2*p),w=stage.width,h=stage.height,centerX=w/2,centerY=h/2;
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.filter='none';ctx.fillStyle='#050805';ctx.fillRect(0,0,w,h);
- if(tr.type==='fade'){
-  ctx.globalAlpha=ease;ctx.drawImage(transitionFrameCanvas,0,0);
- }else if(tr.type==='zoom'){
-  const scale=1.16-.16*ease;ctx.globalAlpha=Math.min(1,.25+p*1.25);ctx.translate(w/2,h/2);ctx.scale(scale,scale);ctx.drawImage(transitionFrameCanvas,-w/2,-h/2,w,h);
- }else if(tr.type==='bottom'){
-  const reveal=Math.max(0,Math.min(1,ease));ctx.beginPath();ctx.rect(0,h*(1-reveal),w,h*reveal);ctx.clip();ctx.drawImage(transitionFrameCanvas,0,0);
- }else if(tr.type==='wipe'){
-  const reveal=Math.max(0,Math.min(1,ease));ctx.beginPath();ctx.rect(0,0,w*reveal,h);ctx.clip();ctx.drawImage(transitionFrameCanvas,0,0);
- }else if(tr.type==='flash'){
-  const scale=1.07-.07*ease;ctx.translate(w/2,h/2);ctx.scale(scale,scale);ctx.drawImage(transitionFrameCanvas,-w/2,-h/2,w,h);ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=Math.max(0,.78*(1-p)*Math.min(1,p*8+.15));ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
+ if(type==='zoom'){
+  const scale=1.28-.28*ease;ctx.filter=`blur(${(1-ease)*10}px)`;ctx.translate(centerX,centerY);ctx.scale(scale,scale);ctx.drawImage(transitionFrameCanvas,-centerX,-centerY,w,h);
+ }else if(type==='whip'){
+  const direction=currentTime<tr.cut?-1:1,local=currentTime<tr.cut?Math.min(1,(currentTime-start)/(tr.duration/2)):Math.min(1,(currentTime-tr.cut)/(tr.duration/2));
+  const travel=currentTime<tr.cut?local:1-local;ctx.filter=`blur(${Math.sin(Math.PI*local)*18}px)`;ctx.translate(direction*travel*w*.72,0);ctx.drawImage(transitionFrameCanvas,0,0);
+ }else if(type==='spin'){
+  const angle=(1-ease)*.11,scale=1.22-.22*ease;ctx.filter=`blur(${(1-ease)*7}px)`;ctx.translate(centerX,centerY);ctx.rotate(angle);ctx.scale(scale,scale);ctx.drawImage(transitionFrameCanvas,-centerX,-centerY,w,h);
+ }else if(type==='push'){
+  const local=currentTime<tr.cut?Math.min(1,(currentTime-start)/(tr.duration/2)):Math.min(1,(currentTime-tr.cut)/(tr.duration/2));
+  const x=currentTime<tr.cut?-ease*w*.32:(1-local)*w*.32;ctx.translate(x,0);ctx.drawImage(transitionFrameCanvas,0,0);
+ }else if(type==='flash'){
+  const pulse=Math.max(0,1-Math.abs(p-.5)*2),scale=1.14-.14*ease;ctx.translate(centerX,centerY);ctx.scale(scale,scale);ctx.drawImage(transitionFrameCanvas,-centerX,-centerY,w,h);ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=pulse*.62;ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
  }
  ctx.restore();
 }
@@ -2041,7 +2056,7 @@ function render(){
   }
   clip.addEventListener('mouseenter',()=>showFrameCapture(v));clip.addEventListener('mouseleave',()=>scheduleHideFrameCapture(v));$('imageTrack').append(clip);
  });
- footageTransitions.forEach(tr=>{const mark=document.createElement('div');mark.className='transition-marker';mark.style.left=(tr.cut*scale)+'px';mark.title=`${TRANSITION_PRESETS[tr.type]?.name||'Transition'} · ${tr.cut.toFixed(2)}s`;$('imageTrack').append(mark);});
+ footageTransitions.forEach(tr=>{const mark=document.createElement('div');mark.className='transition-marker';mark.style.left=(tr.cut*scale)+'px';mark.style.width=Math.max(12,tr.duration*scale)+'px';mark.title=`${TRANSITION_PRESETS[tr.type]?.name||'Transition'} · ${tr.cut.toFixed(2)}s`;$('imageTrack').append(mark);});
  if(audioURL){const clip=document.createElement('div');clip.className='clip audio-clip';clip.style.left='0px';clip.style.width=(duration*scale)+'px';clip.textContent='Audio: '+$('audioName').textContent;$('audioTrack').append(clip);drawAudioWave(clip)}
  [...new Set([...cuts,...manualMarkers])].forEach(t=>{for(const track of [$('textTrack'),$('imageTrack'),$('audioTrack')]){const m=document.createElement('div');m.className='marker';m.style.left=(t*scale)+'px';track.append(m)}});
  setPlayhead(currentTime);
