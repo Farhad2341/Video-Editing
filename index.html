@@ -319,6 +319,13 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 @keyframes composerShine{to{transform:translateX(100%)}}
 .transition-option b{display:block;font-size:11px;line-height:1.25}
 .transition-option small{display:block;color:#aebdcb;font-size:9px;font-weight:400;margin-top:3px;line-height:1.25}
+#autoTransition{background:linear-gradient(130deg,#386c75,#254852)!important;border-color:#5b9ba6!important;min-height:32px;font-weight:650!important;flex-shrink:0}
+#autoTransition:disabled{opacity:.65}
+.transition-family{border:1px solid #394858;border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:5px;flex-shrink:0}
+.transition-family-title{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#e3edfa;font-weight:650}
+.transition-family-title small{font-size:10px;color:#aebdcb;font-weight:400}
+.directional-option{min-height:37px;padding:4px 5px!important;gap:5px;font-size:10px!important;line-height:1.2;white-space:normal}
+.transition-arrow{width:24px;flex:0 0 24px;text-align:center;font-size:20px;line-height:24px;color:#c3e7ff}
 #transitionStatus{min-height:15px;color:#b9c6d4;font-size:10px;line-height:1.35}
 #textInputPane,#scriptPane{display:flex;flex:1 1 auto;min-height:0;flex-direction:column;gap:7px}
 #scriptPane[hidden],#textInputPane[hidden]{display:none!important}
@@ -401,12 +408,27 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
      <div id="scriptStatus" aria-live="polite">স্ক্রিপ্ট থেকে অংশ সিলেক্ট করলে Confirm অপশন দেখাবে।</div>
     </div>
     <div id="transitionPane" hidden aria-label="Transition presets">
-     <div class="transition-grid">
-      <button class="transition-option" type="button" data-transition="whip"><span class="transition-swatch" style="background:linear-gradient(110deg,#27364a,#b7cde0 45%,#3d566e 55%,#1c2636)"></span><span><b>Whip Pan</b><small>Horizontal shutter blur · 1.00s</small></span></button>
-      <button class="transition-option" type="button" data-transition="zoom"><span class="transition-swatch" style="background:radial-gradient(circle,#deeeff 2%,#557dba 18%,#224877 35%,#172235 75%)"></span><span><b>Zoom Blur</b><small>Radial zoom + RGB split · 0.46s</small></span></button>
-      <button class="transition-option" type="button" data-transition="spin"><span class="transition-swatch" style="background:conic-gradient(from 45deg,#a7b9db,#233c63,#8fa9d8,#213044,#a7b9db)"></span><span><b>Spin Zoom</b><small>Angular blur + roll · 0.60s</small></span></button>
-      <button class="transition-option" type="button" data-transition="slice"><span class="transition-swatch" style="background:repeating-linear-gradient(135deg,#355173 0 8px,#b3d2eb 8px 10px,#192c44 10px 17px)"></span><span><b>Diagonal Slice</b><small>Staggered diagonal slide · 0.72s</small></span></button>
-     </div>
+     <button id="autoTransition" type="button" title="Fill all empty adjacent footage cuts; preserve manual transitions">✦ Auto Transition</button>
+     <div class="transition-family"><div class="transition-family-title">Whip Pan<small>1.00s</small></div><div class="transition-grid">
+      <button class="transition-option directional-option" type="button" data-transition="whip" title="Whip Pan: Right → Left" aria-label="Whip Pan: Right → Left"><span class="transition-arrow" aria-hidden="true">←</span><span>Right → Left</span></button>
+      <button class="transition-option directional-option" type="button" data-transition="whip-right" title="Whip Pan: Left → Right" aria-label="Whip Pan: Left → Right"><span class="transition-arrow" aria-hidden="true">→</span><span>Left → Right</span></button>
+      <button class="transition-option directional-option" type="button" data-transition="whip-up" title="Whip Pan: Bottom → Top" aria-label="Whip Pan: Bottom → Top"><span class="transition-arrow" aria-hidden="true">↑</span><span>Bottom → Top</span></button>
+      <button class="transition-option directional-option" type="button" data-transition="whip-down" title="Whip Pan: Top → Bottom" aria-label="Whip Pan: Top → Bottom"><span class="transition-arrow" aria-hidden="true">↓</span><span>Top → Bottom</span></button>
+     </div></div>
+     <div class="transition-family"><div class="transition-family-title">Zoom Blur<small>0.46s</small></div><div class="transition-grid">
+      <button class="transition-option directional-option" type="button" data-transition="zoom" title="Zoom Blur: Zoom In" aria-label="Zoom Blur: Zoom In"><span class="transition-arrow" aria-hidden="true">⊕</span><span>Zoom In</span></button>
+      <button class="transition-option directional-option" type="button" data-transition="zoom-out" title="Zoom Blur: Zoom Out" aria-label="Zoom Blur: Zoom Out"><span class="transition-arrow" aria-hidden="true">⊖</span><span>Zoom Out</span></button>
+     </div></div>
+     <div class="transition-family"><div class="transition-family-title">Spin Zoom<small>0.60s</small></div><div class="transition-grid">
+      <button class="transition-option directional-option" type="button" data-transition="spin" title="Spin Zoom: Anticlockwise" aria-label="Spin Zoom: Anticlockwise"><span class="transition-arrow" aria-hidden="true">↺</span><span>Anticlockwise</span></button>
+      <button class="transition-option directional-option" type="button" data-transition="spin-cw" title="Spin Zoom: Clockwise" aria-label="Spin Zoom: Clockwise"><span class="transition-arrow" aria-hidden="true">↻</span><span>Clockwise</span></button>
+     </div></div>
+     <div class="transition-family"><div class="transition-family-title">Diagonal Slice<small>0.72s</small></div><div class="transition-grid">
+      <button class="transition-option directional-option" type="button" data-transition="slice" title="Diagonal Slice: Right → Left" aria-label="Diagonal Slice: Right → Left"><span class="transition-arrow" aria-hidden="true">←</span><span>Right → Left</span></button>
+      <button class="transition-option directional-option" type="button" data-transition="slice-right" title="Diagonal Slice: Left → Right" aria-label="Diagonal Slice: Left → Right"><span class="transition-arrow" aria-hidden="true">→</span><span>Left → Right</span></button>
+      <button class="transition-option directional-option" type="button" data-transition="slice-up" title="Diagonal Slice: Bottom → Top" aria-label="Diagonal Slice: Bottom → Top"><span class="transition-arrow" aria-hidden="true">↑</span><span>Bottom → Top</span></button>
+      <button class="transition-option directional-option" type="button" data-transition="slice-down" title="Diagonal Slice: Top → Bottom" aria-label="Diagonal Slice: Top → Bottom"><span class="transition-arrow" aria-hidden="true">↓</span><span>Top → Bottom</span></button>
+     </div></div>
      <div id="transitionStatus" aria-live="polite">Playhead-কে Footage Cut-এর কাছে রাখুন, তারপর একটি Transition নির্বাচন করুন।</div>
     </div>
    </section></div>
@@ -791,6 +813,7 @@ function addFootageTransition(type){
  render();paint();saveProject();
 }
 document.querySelectorAll('#transitionPane [data-transition]').forEach(button=>button.addEventListener('click',()=>addFootageTransition(button.dataset.transition)));
+$('autoTransition').addEventListener('click',addAutoTransitions);
 $('textInputTab').addEventListener('click',()=>setTextEditorMode('text'));
 $('scriptTab').addEventListener('click',()=>setTextEditorMode('script'));
 $('transitionTab').addEventListener('click',()=>setTextEditorMode('transition'));
@@ -1875,6 +1898,20 @@ uniform sampler2D sourceTexture;
 uniform float progress;
 uniform float ratio;
 uniform int effect;
+uniform int variant;
+// Transform coordinates into/from the reference right-to-left orientation.
+vec2 toLocal(vec2 v){
+ if(variant==1)return -v;
+ if(variant==2)return vec2(-v.y,v.x);
+ if(variant==3)return vec2(v.y,-v.x);
+ return v;
+}
+vec2 fromLocal(vec2 v){
+ if(variant==1)return -v;
+ if(variant==2)return vec2(v.y,-v.x);
+ if(variant==3)return vec2(-v.y,v.x);
+ return v;
+}
 vec2 mirrored(vec2 p){return 1.0-abs(1.0-mod(p,2.0));}
 vec4 readColor(vec2 p){
  vec4 c=texture2D(sourceTexture,mirrored(p));
@@ -1900,13 +1937,13 @@ vec4 transition(vec2 uv){
   for(int i=0;i<41;i++){
    float a=float(i)/40.0-0.5;
    float w=1.0-0.65*abs(2.0*a);
-   sum+=readColor(vec2(uv.x+offset+a*spread,uv.y))*w;weights+=w;
+   sum+=readColor(uv+fromLocal(vec2(offset+a*spread,0.0)))*w;weights+=w;
   }
   return straight(sum/weights);
  }else if(effect==1){
   // Outgoing zooms into the picture; incoming starts zoomed out with mirrored edges.
   // Radial exposure smear and subtle red/blue separation peak at the cut.
-  float scale=outgoing?mix(1.0,1.60,k):mix(1.0,0.68,k);
+  float scale=(outgoing!=(variant==1))?mix(1.0,1.60,k):mix(1.0,0.68,k);
   float spread=(outgoing?0.24:0.41)*pow(t,1.6);
   float chroma=0.028*k*k;
   for(int i=0;i<15;i++){
@@ -1922,7 +1959,7 @@ vec4 transition(vec2 uv){
  }else if(effect==2){
   // Roll through a short opposite-angle cut, with angular shutter blur and a light punch.
   vec2 asp=vec2(ratio,1.0);
-  float angle=-side*0.45*pow(t,1.45);
+  float angle=-side*(variant==1?-1.0:1.0)*0.45*pow(t,1.45);
   float angularSpread=(outgoing?0.43:0.82)*pow(t,2.0);
   float zoom=1.0+0.23*k;
   for(int i=0;i<19;i++){
@@ -1935,28 +1972,212 @@ vec4 transition(vec2 uv){
  }else{
   // Diagonal slice: hard diagonal seams with staggered lateral translations.
   // Fixed bands avoid random flicker and restore the original framing at the endpoints.
-  float band=floor((uv.x+uv.y*0.82)*3.8);
+  vec2 local=0.5+toLocal(q);
+  float band=floor((local.x+local.y*0.82)*3.8);
   float stagger=0.67+0.33*mod(band*3.0+1.0,5.0)/4.0;
   float displacement=side*(0.11+0.49*stagger)*pow(t,1.45);
   float zoom=1.0+0.20*k;
-  vec2 p=0.5+q/zoom+vec2(displacement,-displacement*0.055);
+  vec2 p=0.5+q/zoom+fromLocal(vec2(displacement,-displacement*0.055));
   float spread=0.027*k*k;
   for(int i=0;i<5;i++){
    float a=float(i)/4.0-0.5;
-   sum+=readColor(p+vec2(a*spread,0.0));weights+=1.0;
+   sum+=readColor(p+fromLocal(vec2(a*spread,0.0)));weights+=1.0;
   }
   return straight(sum/weights);
  }
 }`;
 const TRANSITION_PRESETS={
- whip:{name:'Whip Pan',duration:1.00,effect:0},
- zoom:{name:'Zoom Blur',duration:.46,effect:1},
- spin:{name:'Spin Zoom',duration:.60,effect:2},
- slice:{name:'Diagonal Slice',duration:.72,effect:3}
+ 'whip':{name:'Whip Pan · Right → Left',duration:1.00,effect:0,variant:0,family:'whip',direction:'left'},
+ 'whip-right':{name:'Whip Pan · Left → Right',duration:1.00,effect:0,variant:1,family:'whip',direction:'right'},
+ 'whip-up':{name:'Whip Pan · Bottom → Top',duration:1.00,effect:0,variant:2,family:'whip',direction:'up'},
+ 'whip-down':{name:'Whip Pan · Top → Bottom',duration:1.00,effect:0,variant:3,family:'whip',direction:'down'},
+ 'zoom':{name:'Zoom Blur · Zoom In',duration:0.46,effect:1,variant:0,family:'zoom',direction:'in'},
+ 'zoom-out':{name:'Zoom Blur · Zoom Out',duration:0.46,effect:1,variant:1,family:'zoom',direction:'out'},
+ 'spin':{name:'Spin Zoom · Anticlockwise',duration:0.60,effect:2,variant:0,family:'spin',direction:'ccw'},
+ 'spin-cw':{name:'Spin Zoom · Clockwise',duration:0.60,effect:2,variant:1,family:'spin',direction:'cw'},
+ 'slice':{name:'Diagonal Slice · Right → Left',duration:0.72,effect:3,variant:0,family:'slice',direction:'left'},
+ 'slice-right':{name:'Diagonal Slice · Left → Right',duration:0.72,effect:3,variant:1,family:'slice',direction:'right'},
+ 'slice-up':{name:'Diagonal Slice · Bottom → Top',duration:0.72,effect:3,variant:2,family:'slice',direction:'up'},
+ 'slice-down':{name:'Diagonal Slice · Top → Bottom',duration:0.72,effect:3,variant:3,family:'slice',direction:'down'}
 };
 function retainMotionTransitions(list){
- return (Array.isArray(list)?list:[]).filter(t=>Object.hasOwn(TRANSITION_PRESETS,t.type)&&Number.isFinite(t.cut)&&Number.isFinite(t.duration)&&t.duration>0).map(t=>({...t,duration:Math.min(TRANSITION_PRESETS[t.type].duration,t.duration)}));
+ return (Array.isArray(list)?list:[]).filter(t=>Object.hasOwn(TRANSITION_PRESETS,t.type)&&Number.isFinite(t.cut)&&Number.isFinite(t.duration)&&t.duration>0).map(t=>{
+  const r={...t,duration:Math.min(TRANSITION_PRESETS[t.type].duration,t.duration)};
+  if(r.auto&&r.formatTypes){
+   r.formatTypes=Object.fromEntries(['FB','YT'].filter(f=>Object.hasOwn(TRANSITION_PRESETS,r.formatTypes[f])&&transitionFamily(r.formatTypes[f])===transitionFamily(r.type)).map(f=>[f,r.formatTypes[f]]));
+  }else delete r.formatTypes;
+  return r;
+ });
 }
+function effectiveTransitionType(tr,format=canvasFormat){
+ const candidate=tr.auto&&tr.formatTypes?.[format];
+ return candidate&&Object.hasOwn(TRANSITION_PRESETS,candidate)&&transitionFamily(candidate)===transitionFamily(tr.type)?candidate:tr.type;
+}
+// Offline scene analysis: small thumbnails only, no external model/network calls.
+const AUTO_DIRECTION_KEYS=['left','right','up','down'];
+function transitionFamily(type){return TRANSITION_PRESETS[type]?.family||'';}
+function transitionDirection(type){return TRANSITION_PRESETS[type]?.direction||null;}
+function directionalType(family,direction){return direction==='left'?family:family+'-'+direction;}
+function incomingImageDirection(side,format=canvasFormat){
+ if(side.kind!=='image')return null;
+ const index=videoBounds().findIndex(t=>Math.abs(t-side.start)<.00001);
+ if(index<0)return null;
+ const p=imageAnimationPreset(index,side.item,format);
+ // The entry location is the opposite of the visible travel direction.
+ return ['left','right','down','up',null,'right','left'][p]||null;
+}
+function incomingImageRoll(side,format=canvasFormat){
+ if(side.kind!=='image')return false;
+ const index=videoBounds().findIndex(t=>Math.abs(t-side.start)<.00001);
+ return index>=0&&imageAnimationPreset(index,side.item,format)===4;
+}
+function fallbackVisual(side){
+ const f=side.item.focus||{x:.5,y:.5};
+ return {cx:Number.isFinite(f.x)?f.x:.5,cy:Number.isFinite(f.y)?f.y:.5,
+  mean:[.5,.5,.5],detail:.10,spread:.33,reliable:false};
+}
+function thumbnailVisual(media,side){
+ const c=document.createElement('canvas');c.width=40;c.height=40;
+ const cx=c.getContext('2d',{willReadFrequently:true});
+ if(!cx)return fallbackVisual(side);
+ cx.drawImage(media,0,0,40,40);
+ const data=cx.getImageData(0,0,40,40).data,lum=new Float32Array(1600);
+ let count=0,r=0,g=0,b=0;
+ for(let p=0;p<1600;p++){
+  const i=p*4;
+  lum[p]=(data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722)/255;
+  const alpha=data[i+3]/255;count+=alpha;r+=data[i]/255*alpha;g+=data[i+1]/255*alpha;b+=data[i+2]/255*alpha;
+ }
+ if(count<1)return fallbackVisual(side);
+ let weight=0,sx=0,sy=0,detail=0,radial=0;
+ for(let y=1;y<39;y++)for(let x=1;x<39;x++){
+  const i=y*40+x;
+  if(data[i*4+3]<32)continue;
+  const edge=Math.abs(lum[i+1]-lum[i-1])+Math.abs(lum[i+40]-lum[i-40]);
+  // Gradient-weighted center estimates the location of visually prominent detail.
+  const w=edge+.012,px=(x+.5)/40,py=(y+.5)/40;
+  weight+=w;sx+=w*px;sy+=w*py;detail+=edge;
+  radial+=w*Math.hypot(px-.5,py-.5);
+ }
+ if(!weight)return fallbackVisual(side);
+ // Honor an already-computed subject focus where available, without invoking its network detector.
+ const focus=side.kind==='image'&&side.item.focus;
+ const knownFocus=focus&&Number.isFinite(focus.x)&&Number.isFinite(focus.y)&&(focus.w||focus.h||Math.abs(focus.x-.5)+Math.abs(focus.y-.5)>.03);
+ return {cx:knownFocus ? .65*focus.x+.35*sx/weight : sx/weight,
+  cy:knownFocus ? .65*focus.y+.35*sy/weight : sy/weight,
+  mean:[r/count,g/count,b/count],detail:detail/(38*38),spread:radial/weight,reliable:true};
+}
+function autoWaitMedia(el,event,ready,timeout=3500){
+ if(ready())return Promise.resolve();
+ return new Promise((resolve,reject)=>{
+  const cleanup=()=>{clearTimeout(timer);el.removeEventListener(event,done);el.removeEventListener('error',failed);};
+  const done=()=>{if(ready()){cleanup();resolve();}};
+  const failed=()=>{cleanup();reject(new Error('Footage thumbnail unavailable'));};
+  const timer=setTimeout(failed,timeout);
+  el.addEventListener(event,done);el.addEventListener('error',failed);
+  if(el.error)failed();else if(ready())done();
+ });
+}
+async function autoVisual(side,cut,outgoing){
+ let video;
+ try{
+  if(side.kind==='image'){
+   const img=side.item.img;
+   if(!img?.complete)await autoWaitMedia(img,'load',()=>img.complete&&img.naturalWidth>0,2500);
+   if(!img?.naturalWidth)return fallbackVisual(side);
+   return thumbnailVisual(img,side);
+  }
+  video=document.createElement('video');video.muted=true;video.playsInline=true;video.crossOrigin='anonymous';video.preload='auto';video.src=side.item.url;
+  await autoWaitMedia(video,'loadeddata',()=>video.readyState>=2);
+  const sample=motionSample(side,outgoing?cut-.06:cut+.06);
+  const desired=motionVideoTime(side,sample);
+  if(Math.abs(video.currentTime-desired)>.005){
+   video.currentTime=desired;
+   await autoWaitMedia(video,'seeked',()=>!video.seeking&&video.readyState>=2);
+  }
+  return thumbnailVisual(video,side);
+ }catch(_){return fallbackVisual(side);}
+ finally{if(video){video.pause();video.removeAttribute('src');video.load();}}
+}
+function chooseAutoTransition(pair,a,b,previous,format=canvasFormat){
+ const nativeDirection=incomingImageDirection(pair.right,format);
+ const dx=b.cx-a.cx,dy=b.cy-a.cy,delta=Math.hypot(dx,dy);
+ const colorDiff=a.mean.reduce((sum,x,i)=>sum+Math.abs(x-b.mean[i]),0)/3;
+ const detail=(a.detail+b.detail)*.5,prevFamily=transitionFamily(previous?.type),prevDirection=transitionDirection(previous?.type);
+ let direction=nativeDirection;
+ if(!direction){
+  if(delta>=.075)direction=Math.abs(dx)>=Math.abs(dy)?(dx>=0?'right':'left'):(dy>=0?'down':'up');
+  else direction=AUTO_DIRECTION_KEYS.includes(prevDirection)?prevDirection:(Math.abs(b.cx-.5)>Math.abs(b.cy-.5)?(b.cx>.5?'right':'left'):(Math.abs(b.cy-.5)>.035?(b.cy>.5?'down':'up'):'left'));
+ }
+ // Incoming image's pre-existing roll returns from a negative canvas rotation:
+ // clockwise brings it upright, matching the transition.
+ if(incomingImageRoll(pair.right,format))return 'spin-cw';
+ if(nativeDirection){
+  // Preserve direction continuity with incoming slide; vary family by scene contrast.
+  const slice=colorDiff>.19&&detail>.09;
+  const family=slice&&prevFamily!=='slice'?'slice':prevFamily==='whip'&&colorDiff>.10?'slice':'whip';
+  return directionalType(family,direction);
+ }
+ if(colorDiff>.21&&detail>.10&&prevFamily!=='slice')return directionalType('slice',direction);
+ if(delta>.09||colorDiff>.23)return directionalType('whip',direction);
+ if(a.reliable&&b.reliable&&colorDiff<.14&&prevFamily!=='zoom'){
+  return b.spread>a.spread+.025?'zoom-out':'zoom';
+ }
+ // Stable, deterministic continuity when details do not justify a new direction.
+ if(prevFamily==='whip'&&detail>.11)return directionalType('slice',direction);
+ return directionalType('whip',direction);
+}
+let autoTransitionBusy=false;
+async function addAutoTransitions(){
+ if(autoTransitionBusy||exportRunning||restoringProject||importing||historyBusy)return;
+ const btn=$('autoTransition'),status=$('transitionStatus');
+ const format=canvasFormat;
+ const targets=videoBounds().slice(1,-1).filter(cut=>!footageTransitions.some(t=>Math.abs(t.cut-cut)<.001)).map(cut=>({cut,pair:motionPair(cut)})).filter(x=>x.pair&&x.pair.maxDuration>0);
+ if(!targets.length){status.textContent='খালি সংলগ্ন Footage Cut নেই। Manual transitions অপরিবর্তিত।';return;}
+ try{getMotionRenderer();}catch(e){motionReport(e.message);return;}
+ autoTransitionBusy=true;btn.disabled=true;btn.setAttribute('aria-busy','true');
+ const plans=[];let skipped=0,fallbacks=0;
+ try{
+  stopPlayback();
+  for(const [i,target] of targets.entries()){
+   if(exportRunning||restoringProject||canvasFormat!==format)break;
+   status.textContent=`Auto Transition · ${i+1}/${targets.length} Cut বিশ্লেষণ হচ্ছে…`;
+   const {cut,pair}=target;
+   const [a,b]=await Promise.all([autoVisual(pair.left,cut,true),autoVisual(pair.right,cut,false)]);
+   if(!a.reliable||!b.reliable)fallbacks++;
+   if(exportRunning||restoringProject||canvasFormat!==format)break;
+   const live=motionPair(cut);
+   if(!live||live.left.item!==pair.left.item||live.right.item!==pair.right.item||footageTransitions.some(t=>Math.abs(t.cut-cut)<.001)){skipped++;continue;}
+   const previous=[...footageTransitions,...plans].filter(t=>t.cut<cut-.001).sort((x,y)=>y.cut-x.cut)[0];
+   const type=chooseAutoTransition(live,a,b,previous,format);
+   // Adapt only the travel direction to each output's existing image animation.
+   // Keep the family and duration identical in both output formats.
+   const formatTypes={};
+   const family=transitionFamily(type);
+   if(family==='whip'||family==='slice')for(const f of ['FB','YT']){
+    const other=imageAtSlot(videoBounds().indexOf(cut),f);
+    const side=other?{...live.right,item:other,kind:'image'}:live.right;
+    const d=incomingImageDirection(side,f);
+    if(d)formatTypes[f]=directionalType(family,d);
+   }
+   plans.push({cut,type,duration:Math.min(TRANSITION_PRESETS[type].duration,live.maxDuration),auto:true,formatTypes,left:live.left.item,right:live.right.item});
+  }
+  if(exportRunning||restoringProject||canvasFormat!==format){status.textContent='Auto Transition বাতিল হয়েছে; কোনো কাট পরিবর্তন হয়নি।';return;}
+  const accepted=[];
+  for(const plan of plans){
+   const live=motionPair(plan.cut);
+   if(!live||live.left.item!==plan.left||live.right.item!==plan.right||footageTransitions.some(t=>Math.abs(t.cut-plan.cut)<.001)){skipped++;continue;}
+   const {left,right,...record}=plan;
+   record.duration=Math.min(record.duration,live.maxDuration);
+   accepted.push(record);
+  }
+  footageTransitions.push(...accepted);footageTransitions.sort((a,b)=>a.cut-b.cut);
+  if(accepted.length){render();paint();saveProject();}
+  status.textContent=`Auto Transition · ${accepted.length} Added · Manual preserved${skipped?' · '+skipped+' skipped':''}${fallbacks?' · '+fallbacks+' fallback':''}`;
+ }catch(e){motionReport('Auto Transition: '+(e.message||'failed'));}
+ finally{autoTransitionBusy=false;btn.disabled=false;btn.removeAttribute('aria-busy');}
+}
+
 function footageAt(t){
  const b=videoBounds(),index=b.findIndex((s,i)=>i<b.length-1&&t>=s&&t<b[i+1]);
  if(index<0)return null;
@@ -2036,7 +2257,7 @@ function getMotionRenderer(){
  const texture=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
- const uniforms=Object.fromEntries(['sourceTexture','progress','ratio','effect'].map(n=>[n,gl.getUniformLocation(program,n)]));
+ const uniforms=Object.fromEntries(['sourceTexture','progress','ratio','effect','variant'].map(n=>[n,gl.getUniformLocation(program,n)]));
  gl.uniform1i(uniforms.sourceTexture,0);
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();motionRenderer=null;motionReport('Motion transition: WebGL context lost.');});
  motionRenderer={canvas,gl,program,texture,uniforms};
@@ -2051,6 +2272,7 @@ function renderMotionShader(frame,p,type){
  gl.uniform1f(uniforms.progress,Math.max(0,Math.min(1,p)));
  gl.uniform1f(uniforms.ratio,stage.width/stage.height);
  gl.uniform1i(uniforms.effect,TRANSITION_PRESETS[type].effect);
+ gl.uniform1i(uniforms.variant,TRANSITION_PRESETS[type].variant);
  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
  const error=gl.getError();if(error!==gl.NO_ERROR)throw new Error('Motion transition render failed ('+error+').');
  return canvas;
@@ -2136,9 +2358,9 @@ function applyFootageTransition(info=activeFootageTransition()){
  if(side.kind==='video'?!el:!side.item.img?.complete||!side.item.img?.naturalWidth)return false;
  try{
   const frame=drawMotionSide(side,index,sample,el);
-  const glFrame=renderMotionShader(frame,p,info.tr.type);
+  const glFrame=renderMotionShader(frame,p,effectiveTransitionType(info.tr));
   ctx.clearRect(0,0,stage.width,stage.height);ctx.drawImage(glFrame,0,0);
-  if(motionError){motionError='';$('transitionStatus').textContent=TRANSITION_PRESETS[info.tr.type].name+' · Ready';}
+  if(motionError){motionError='';$('transitionStatus').textContent=TRANSITION_PRESETS[effectiveTransitionType(info.tr)].name+' · Ready';}
   return true;
  }catch(e){motionReport(e.message);return false;}
 }
@@ -2343,7 +2565,7 @@ function render(){
   }
   clip.addEventListener('mouseenter',()=>showFrameCapture(v));clip.addEventListener('mouseleave',()=>scheduleHideFrameCapture(v));$('imageTrack').append(clip);
  });
- footageTransitions.forEach(tr=>{const info=motionTransitionInfo(tr);if(!info)return;const mark=document.createElement('div');mark.className='transition-marker';mark.style.left=(tr.cut*scale)+'px';mark.style.width=Math.max(12,info.length*scale)+'px';mark.title=`${TRANSITION_PRESETS[tr.type]?.name||'Transition'} · ${tr.cut.toFixed(2)}s`;$('imageTrack').append(mark);});
+ footageTransitions.forEach(tr=>{const info=motionTransitionInfo(tr);if(!info)return;const mark=document.createElement('div');mark.className='transition-marker';mark.style.left=(tr.cut*scale)+'px';mark.style.width=Math.max(12,info.length*scale)+'px';mark.title=`${tr.auto?'Auto · ':''}${TRANSITION_PRESETS[effectiveTransitionType(tr)]?.name||'Transition'} · ${tr.cut.toFixed(2)}s`;$('imageTrack').append(mark);});
  if(audioURL){const clip=document.createElement('div');clip.className='clip audio-clip';clip.style.left='0px';clip.style.width=(duration*scale)+'px';clip.textContent='Audio: '+$('audioName').textContent;$('audioTrack').append(clip);drawAudioWave(clip)}
  [...new Set([...cuts,...manualMarkers])].forEach(t=>{for(const track of [$('textTrack'),$('imageTrack'),$('audioTrack')]){const m=document.createElement('div');m.className='marker';m.style.left=(t*scale)+'px';track.append(m)}});
  setPlayhead(currentTime);
@@ -2667,6 +2889,7 @@ async function renderFormatToPython(format,outputDir,baseName,totalFrames){
  finally{activePythonJob=null;}
 }
 $('exportProject').addEventListener('click',async()=>{
+ if(autoTransitionBusy){alert('Auto Transition analysis is running. Please wait.');return;}
  if(exportRunning||restoringProject||importing)return;
  try{const health=await pythonApi('/api/health');if(!health.ffmpeg)throw new Error('FFmpeg install করা নেই বা PATH-এ পাওয়া যায়নি।');}
  catch(error){alert('Python Render Backend চালু নেই। প্রথমে timeline_python_backend folder-এর run_windows.bat চালু করুন।\n\n'+error.message);return;}
