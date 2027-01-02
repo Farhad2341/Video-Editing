@@ -1439,6 +1439,66 @@ $('videoLink').addEventListener('paste',()=>{clearTimeout(sourceDebounce);setTim
 $('confirmVideo').onclick=()=>{if(!sourceDuration||!clipSlot||importing)return;clipLocked=true;clipEndTime=clipStartTime+clipSlotLength;sourcePlayer?.pauseVideo();syncClip(false);$('videoStatus').textContent='Start locked. End marker বামে সরিয়ে ক্লিপ ছোট করুন, তারপর ইমপোর্ট চাপুন।';};
 $('closeVideo').onclick=()=>{clearTimeout(sourceDebounce);clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);sourceGeneration++;if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceVideoElement=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('captureYouTubeFrame').style.display='none';$('captureYouTubeFrame').disabled=true;$('videoStatus').textContent='';$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');};
 $('importVideo').onclick=async()=>{if(restoringProject||importing||!clipLocked||!clipSlot)return;const status=$('videoStatus');try{const draft=parseVideo($('videoLink').value);if(!videoDraft||sourceUrlForDraft(videoDraft)!==sourceUrlForDraft(draft)||!sourceDuration)throw Error('ভিডিও আবার লোড করুন');const start=clipStartTime,end=clipEndTime;if(!(end>start)||end-start>clipSlotLength+.0001)throw Error('Invalid clip range');const slot=clipSlot.t,index=videoBounds().indexOf(slot);if(index<0||slotHasFootage(slot))throw Error('নির্বাচিত Cut Slot আর খালি নেই');if(!confirm('নির্বাচিত ভিডিও অংশটি ডাউনলোড করবেন? ভিডিও ব্যবহারের অনুমতি নিশ্চিত করুন।'))return;importing=true;$('importVideo').disabled=true;stopPlayback();status.textContent='ভিডিও ডাউনলোড হচ্ছে...';const res=await fetch(API_BASE+'/clip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:sourceUrlForDraft(draft),start,end})});const data=await res.json();if(!res.ok)throw Error(data.error||'Import failed');if(!data.url)throw Error('Server did not return a video URL');const footageURL=new URL(data.url,API_BASE).href;if(videoBounds().indexOf(slot)<0||slotHasFootage(slot))throw Error('Cut Slot changed during download');const sourceTitle=sourcePlayer?.getVideoData?.()?.title||(draft.provider==='facebook'?'Facebook video':`YouTube video ${draft.id}`);videoClips.push({provider:'local',url:footageURL,start,end,slot,zoom:1,offset:0,sourceUrl:sourceUrlForDraft(draft),sourceId:draft.id||null,sourceTitle,sourceProvider:draft.provider});rememberSourceVideo(draft,sourceTitle);dropPreview=null;render();setPlayhead(slot);saveProject();scheduleBackgroundAudioSync();status.textContent=`${draft.provider==='facebook'?'Facebook':'YouTube'} footage added to Cut Slot`;clearInterval(sourceTimer);clearInterval(sourcePlaybackTimer);if(sourcePlayer)sourcePlayer.destroy();sourcePlayer=null;sourceVideoElement=null;sourceDuration=0;videoDraft=null;$('sourcePreview').replaceChildren();$('videoLink').value='';resetClipEditor();document.body.classList.remove('source-selecting');}catch(e){status.textContent=e instanceof TypeError?'Python Server সংযোগ পাওয়া যায়নি। Start.bat চালু করুন।':e.message;}finally{importing=false;$('importVideo').disabled=!clipLocked;}};
+// Single timeline clock and pose for the visible image, transition input and media blur.
+// No stored state or real-time animation timer: scrubbing and export use the same timestamp.
+function imageTimelineClock(item,index,sortedCuts,time=currentTime){
+ const start=Number.isFinite(item.slot)?item.slot:(index===0?0:sortedCuts[index-1]??0);
+ const end=layerEnd(item),layerDuration=Math.max(0,end-start);
+ const elapsed=dropPreview?0:Math.max(0,Math.min(layerDuration,time-start));
+ return {start,end,layerDuration,elapsed,progress:layerDuration>0?elapsed/layerDuration:1};
+}
+function incomingImageHandoff(item){
+ if(mode!=='edit'||dropPreview||!Number.isFinite(item.slot))return null;
+ const tr=footageTransitions.find(t=>Math.abs(t.cut-item.slot)<.00001);
+ if(!tr)return null;
+ const info=motionTransitionInfo(tr);
+ if(!info||info.right.kind!=='image'||info.right.item!==item)return null;
+ const preset=TRANSITION_PRESETS[effectiveTransitionType(tr)];
+ if(!preset||!(info.end>tr.cut))return null;
+ return {type:effectiveTransitionType(tr),family:preset.family,direction:preset.direction,length:info.end-tr.cut};
+}
+function imageMotionPose(clock,item,index,frameW,frameH,viewportW,viewportH,portrait=false,format=canvasFormat){
+ const {layerDuration,elapsed,progress}=clock;
+ const preset=imageAnimationPreset(index,item,format),fifth=preset===4;
+ // Preserve the existing FB/YT scale curves on clips without a cinematic transition.
+ const slideDuration=Math.min(.6,layerDuration*.25);
+ const startScale=Math.max(.05,maxScale-(speed/100)*(portrait?layerDuration:layerDuration-slideDuration));
+ const introDuration=Math.min(.3,layerDuration*.5);
+ const introProgress=introDuration>0?Math.min(1,elapsed/introDuration):1;
+ const introStart=Math.max(.01,startScale-.10),introEnd=Math.min(maxScale,startScale+.10);
+ const tailProgress=layerDuration>introDuration?Math.max(0,Math.min(1,(elapsed-introDuration)/(layerDuration-introDuration))):1;
+ const steadyScale=Math.min(maxScale,startScale+(maxScale-startScale)*progress);
+ let z=fifth?(elapsed<introDuration?introStart+(introEnd-introStart)*introProgress:introEnd+(maxScale-introEnd)*tailProgress):steadyScale;
+ let rotation=fifth?(-10*(1-progress))*Math.PI/180:0;
+ let dx=0,dy=0;
+ const travelX=(viewportW+frameW*startScale)/2+4,travelY=(viewportH+frameH*startScale)/2+4;
+ const handoff=incomingImageHandoff(item);
+ if(handoff){
+  // The cinematic effect owns the entrance. Retain a smaller, aligned foreground
+  // translation only for Whip Pan, then settle at the exact end of its incoming half.
+  // Same polynomial as the shader: displacement and velocity both vanish at handoff.
+  const t=1-Math.max(0,Math.min(1,elapsed/handoff.length));
+  const remain=t*t*(2-t);
+  z=steadyScale;rotation=0;
+  if(handoff.family==='whip'){
+   const amount=.24*remain;
+   if(handoff.direction==='left')dx=travelX*amount;
+   else if(handoff.direction==='right')dx=-travelX*amount;
+   else if(handoff.direction==='down')dy=-travelY*amount;
+   else if(handoff.direction==='up')dy=travelY*amount;
+  }
+ }else{
+  const entryDuration=Math.min(entrySeconds,layerDuration*.25);
+  const t=Math.min(1,elapsed/Math.max(.001,entryDuration)),k=.22;
+  const remain=t<=1-k?1-t/(1-k/2):(1-t)*(1-t)/(2*k*(1-k/2));
+  if(preset===0)dx=travelX*remain;
+  else if(preset===1)dx=-travelX*remain;
+  else if(preset===2)dy=-travelY*remain;
+  else if(preset===3)dy=travelY*remain;
+ }
+ return {z,rotation,dx,dy,startScale};
+}
+
 function paintYTImageFromFB(item,imageIndex,sortedCuts){
  // YT portrait-source layout: keep the FB foreground composition unchanged,
  // scale that complete 1080x1350 layer to 864x1080, and extend a blurred
@@ -1455,10 +1515,8 @@ function paintYTImageFromFB(item,imageIndex,sortedCuts){
  const frame=document.createElement('canvas');frame.width=fw;frame.height=fh;
  frame.getContext('2d').drawImage(img,(left-gx)/fbScale,(top-gy)/fbScale,(right-left)/fbScale,(bottom-top)/fbScale,0,0,fw,fh);
 
- const start=imageIndex===0?0:sortedCuts[imageIndex-1];
- const end=layerEnd(item);
- const elapsed=dropPreview?0:Math.max(0,Math.min(end-start,currentTime-start));
- const progress=end>start?Math.max(0,Math.min(1,elapsed/(end-start))):1;
+ const clock=imageTimelineClock(item,imageIndex,sortedCuts);
+ const {progress}=clock;
 
  // Background is a fixed-size cover crop: it never zooms out. It travels
  // vertically from top alignment into the centered cover position.
@@ -1488,26 +1546,7 @@ function paintYTImageFromFB(item,imageIndex,sortedCuts){
   // This guarantees the same visible upper layer without re-cropping or zooming it.
   fctx.drawImage(fbTwin.img,0,0,FBW,FBH);
  }else if(mode==='edit'){
-  const layerDuration=Math.max(0,end-start);
-  const startScale=Math.max(.05,maxScale-(speed/100)*layerDuration);
-  const preset=imageAnimationPreset(imageIndex,item,'YT'),fifth=preset===4;
-  const introDuration=Math.min(.3,layerDuration*.5);
-  const introProgress=introDuration>0?Math.min(1,elapsed/introDuration):1;
-  const introStart=Math.max(.01,startScale-.10);
-  const introEnd=Math.min(maxScale,startScale+.10);
-  const tailProgress=layerDuration>introDuration?Math.max(0,Math.min(1,(elapsed-introDuration)/(layerDuration-introDuration))):1;
-  let z=fifth?(elapsed<introDuration?introStart+(introEnd-introStart)*introProgress:introEnd+(maxScale-introEnd)*tailProgress):Math.min(maxScale,startScale+ (maxScale-startScale)*progress);
-  const rotation=fifth?(-10*(1-progress))*Math.PI/180:0;
-  let dx=0,dy=0;
-  const entryDuration=Math.min(entrySeconds,layerDuration*.25);
-  const t=Math.min(1,elapsed/Math.max(.001,entryDuration));
-  const k=.22;
-  const remain=t<=1-k?1-t/(1-k/2):(1-t)*(1-t)/(2*k*(1-k/2));
-  const travelX=(FBW+fw*startScale)/2+4,travelY=(FBH+fh*startScale)/2+4;
-  if(preset===0)dx=travelX*remain;
-  else if(preset===1)dx=-travelX*remain;
-  else if(preset===2)dy=-travelY*remain;
-  else if(preset===3)dy=travelY*remain;
+  const {z,rotation,dx,dy}=imageMotionPose(clock,item,imageIndex,fw,fh,FBW,FBH,true,'YT');
   const fw2=fw*z,fh2=fh*z,x=(FBW-fw2)/2+dx,y=(FBH-fh2)/2+dy;
   const radius=Math.min(fw2,fh2)*cornerRadius/100;
   fctx.save();
@@ -1543,29 +1582,12 @@ function paintImageBase(updateUI=true){
   }
   const g=geometry(item);
   if(mode==='edit'){
-   const start=imageIndex===0?0:sortedCuts[imageIndex-1];
-   const end=layerEnd(item);
-   const elapsed=dropPreview?0:Math.max(0,Math.min(end-start,currentTime-start));
-   const progress=end>start?Math.max(0,Math.min(1,elapsed/(end-start))):1;
-   // Slide and zoom concurrently for a continuous transition.
-   const layerDuration=Math.max(0,end-start);
-   const slideDuration=Math.min(0.6,layerDuration*0.25);
-   const slideProgress=slideDuration>0?Math.min(1,elapsed/slideDuration):1;
-   const slideEase=1-Math.pow(1-slideProgress,3);
-   const zoomDuration=layerDuration-slideDuration;
-   const zoomProgress=progress;
-   const startScale=Math.max(0.05,maxScale-(speed/100)*zoomDuration);
-   const preset=imageAnimationPreset(imageIndex,item);
-   const fifth=preset===4;
-    const introDuration=Math.min(0.3,layerDuration*0.5);
-    const introProgress=introDuration>0?Math.min(1,elapsed/introDuration):1;
-    const introStart=Math.max(.01,startScale-.10);
-    const introEnd=Math.min(maxScale,startScale+.10);
-    const tailProgress=layerDuration>introDuration?Math.max(0,Math.min(1,(elapsed-introDuration)/(layerDuration-introDuration))):1;
-    let z=fifth?(elapsed<introDuration?introStart+(introEnd-introStart)*introProgress:introEnd+(maxScale-introEnd)*tailProgress):Math.min(maxScale,startScale+(maxScale-startScale)*zoomProgress);
-    let rotation=fifth?(-10*(1-progress))*Math.PI/180:0;
+   const clock=imageTimelineClock(item,imageIndex,sortedCuts);
+   const {progress}=clock;
    const frame=snapshot(item,g);
    if(!frame)return;
+   const {z,rotation,dx,dy}=imageMotionPose(clock,item,imageIndex,frame.w,frame.h,stage.width,stage.height,false);
+   const opacity=1;
    // Ordinary photos retain the existing blurred/gold background treatment.
    // Transparent camera captures must keep their alpha channel clear.
    if(!item.transparentCanvas){
@@ -1606,18 +1628,6 @@ function paintImageBase(updateUI=true){
     ctx.drawImage(overlayImage,(stage.width-ow*os)/2,(stage.height-oh*os)/2,ow*os,oh*os);ctx.restore();
    }
    }
-    // Original slide paths with a short, smooth deceleration; zoom continues throughout.
-    let dx=0,dy=0,opacity=1;
-    const entryDuration=Math.min(entrySeconds,layerDuration*.25);
-    const t=Math.min(1,elapsed/Math.max(.001,entryDuration));
-    const k=.22; // ease only the final 22% of entry time
-    const remain=t<=1-k ? 1-t/(1-k/2) : (1-t)*(1-t)/(2*k*(1-k/2));
-    const travelX=(stage.width+frame.w*startScale)/2+4;
-    const travelY=(stage.height+frame.h*startScale)/2+4;
-    if(preset===0)dx=travelX*remain;
-    else if(preset===1)dx=-travelX*remain;
-    else if(preset===2)dy=-travelY*remain;
-    else if(preset===3)dy=travelY*remain;
    const w=frame.w*z,h=frame.h*z;
    const x=(stage.width-w)/2+dx,y=(stage.height-h)/2+dy;
    const r=Math.min(w,h)*cornerRadius/100;
@@ -1686,34 +1696,19 @@ function activeMediaCanvasRect(target=activeBlurTarget(),videoEl=null){
   if(mode!=='edit')return {x:fgX+g.x*fit,y:g.y*fit,w:iw*g.scale*fit,h:ih*g.scale*fit};
   const left=Math.max(0,g.x),top=Math.max(0,g.y),right=Math.min(FBW,g.x+iw*g.scale),bottom=Math.min(FBH,g.y+ih*g.scale);
   if(right<=left||bottom<=top)return null;
-  const fw=right-left,fh=bottom-top,sorted=[...cuts].filter(x=>x>0).sort((a,b)=>a-b);let index=0;for(const cut of sorted){if(currentTime>=cut)index++;else break;}
-  const start=index===0?0:sorted[index-1],end=layerEnd(target),layerDuration=Math.max(0,end-start),elapsed=dropPreview?0:Math.max(0,Math.min(end-start,currentTime-start));
-  const progress=end>start?Math.max(0,Math.min(1,elapsed/(end-start))):1,startScale=Math.max(.05,maxScale-(speed/100)*layerDuration),preset=imageAnimationPreset(index,target,'YT'),fifth=preset===4;
-  const introDuration=Math.min(.3,layerDuration*.5),introProgress=introDuration>0?Math.min(1,elapsed/introDuration):1,introStart=Math.max(.01,startScale-.10),introEnd=Math.min(maxScale,startScale+.10),tailProgress=layerDuration>introDuration?Math.max(0,Math.min(1,(elapsed-introDuration)/(layerDuration-introDuration))):1;
-  let z=fifth?(elapsed<introDuration?introStart+(introEnd-introStart)*introProgress:introEnd+(maxScale-introEnd)*tailProgress):Math.min(maxScale,startScale+(maxScale-startScale)*progress);
-  const entryDuration=Math.min(entrySeconds,layerDuration*.25),t=Math.min(1,elapsed/Math.max(.001,entryDuration)),k=.22,remain=t<=1-k?1-t/(1-k/2):(1-t)*(1-t)/(2*k*(1-k/2));
-  const travelX=(FBW+fw*startScale)/2+4,travelY=(FBH+fh*startScale)/2+4;let dx=0,dy=0;
-  if(preset===0)dx=travelX*remain;else if(preset===1)dx=-travelX*remain;else if(preset===2)dy=-travelY*remain;else if(preset===3)dy=travelY*remain;
+  const fw=Math.max(1,Math.round(right-left)),fh=Math.max(1,Math.round(bottom-top));
+  const sorted=allCuts().filter(x=>x>0&&x<duration),index=activeImageIndex();
+  const clock=imageTimelineClock(target,index,sorted);
+  const {z,dx,dy}=imageMotionPose(clock,target,index,fw,fh,FBW,FBH,true,'YT');
   const w=fw*z,h=fh*z,x=(FBW-w)/2+dx,y=(FBH-h)/2+dy;
   return {x:fgX+x*fit,y:y*fit,w:w*fit,h:h*fit};
  }
  const g=geometry(target),iw=target.img.naturalWidth,ih=target.img.naturalHeight;
  if(mode!=='edit')return {x:g.x,y:g.y,w:iw*g.scale,h:ih*g.scale};
- const sorted=allCuts().filter(x=>x>0&&x<duration);let index=activeImageIndex();
- const start=index===0?0:sorted[index-1],end=layerEnd(target);
- const layerDuration=Math.max(0,end-start),elapsed=dropPreview?0:Math.max(0,Math.min(end-start,currentTime-start));
- const progress=end>start?Math.max(0,Math.min(1,elapsed/(end-start))):1;
- const slideDuration=Math.min(.6,layerDuration*.25),zoomDuration=layerDuration-slideDuration;
- const startScale=Math.max(.05,maxScale-(speed/100)*zoomDuration),preset=imageAnimationPreset(index,target),fifth=preset===4;
- const introDuration=Math.min(.3,layerDuration*.5),introProgress=introDuration>0?Math.min(1,elapsed/introDuration):1;
- const introStart=Math.max(.01,startScale-.10),introEnd=Math.min(maxScale,startScale+.10);
- const tailProgress=layerDuration>introDuration?Math.max(0,Math.min(1,(elapsed-introDuration)/(layerDuration-introDuration))):1;
- let z=fifth?(elapsed<introDuration?introStart+(introEnd-introStart)*introProgress:introEnd+(maxScale-introEnd)*tailProgress):Math.min(maxScale,startScale+(maxScale-startScale)*progress);
+ const sorted=allCuts().filter(x=>x>0&&x<duration),index=activeImageIndex();
+ const clock=imageTimelineClock(target,index,sorted);
  const frame=snapshot(target,g);if(!frame)return null;
- const entryDuration=Math.min(entrySeconds,layerDuration*.25),t=Math.min(1,elapsed/Math.max(.001,entryDuration)),k=.22;
- const remain=t<=1-k?1-t/(1-k/2):(1-t)*(1-t)/(2*k*(1-k/2));
- const travelX=(stage.width+frame.w*startScale)/2+4,travelY=(stage.height+frame.h*startScale)/2+4;
- let dx=0,dy=0;if(preset===0)dx=travelX*remain;else if(preset===1)dx=-travelX*remain;else if(preset===2)dy=-travelY*remain;else if(preset===3)dy=travelY*remain;
+ const {z,dx,dy}=imageMotionPose(clock,target,index,frame.w,frame.h,stage.width,stage.height,false);
  const w=frame.w*z,h=frame.h*z;
  return {x:(stage.width-w)/2+dx,y:(stage.height-h)/2+dy,w,h};
 }
@@ -2316,7 +2311,7 @@ function applyFootageTransition(info=activeFootageTransition()){
  const p=Math.max(0,Math.min(1,(currentTime-info.start)/info.length));
  // Compare absolute time, not rounded progress, so exact-cut export selects incoming.
  const index=currentTime<info.tr.cut?0:1,side=index===0?info.left:info.right;
- const sample=motionSample(side,currentTime);
+ const sample=side.kind==='image'&&currentTime>=side.start&&currentTime<side.end?currentTime:motionSample(side,currentTime);
  // Pre-seek the incoming decoder before the edit; independent video elements
  // also support adjacent clips sourced from the same URL.
  const opposite=index===0?info.right:info.left;
@@ -2327,7 +2322,7 @@ function applyFootageTransition(info=activeFootageTransition()){
  if(side.kind==='video'?!el:!side.item.img?.complete||!side.item.img?.naturalWidth)return false;
  try{
   const frame=drawMotionSide(side,index,sample,el);
-  const glFrame=renderMotionShader(frame,p,effectiveTransitionType(info.tr));
+  const glFrame=(p<=1e-7||p>=1-1e-7)?frame:renderMotionShader(frame,p,effectiveTransitionType(info.tr));
   ctx.clearRect(0,0,stage.width,stage.height);ctx.drawImage(glFrame,0,0);
   if(motionError){motionError='';$('transitionStatus').textContent=TRANSITION_PRESETS[effectiveTransitionType(info.tr)].name+' · Ready';}
   return true;
