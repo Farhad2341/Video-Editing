@@ -402,11 +402,11 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
     </div>
     <div id="transitionPane" hidden aria-label="Transition presets">
      <div class="transition-grid">
-      <button class="transition-option" type="button" data-transition="zoom"><span class="transition-swatch" style="background:radial-gradient(circle at 50% 50%,#d9efff 0 8%,#5799d7 24%,#172638 72%)"></span><span><b>Velocity Zoom</b><small>Fast zoom + lens blur · 0.32s</small></span></button>
-      <button class="transition-option" type="button" data-transition="whip"><span class="transition-swatch" style="background:linear-gradient(105deg,#15283d 0 20%,#a9d5ff 42%,#527da8 56%,#15283d 82%)"></span><span><b>Whip Motion</b><small>Directional motion trails · 0.28s</small></span></button>
-      <button class="transition-option" type="button" data-transition="spin"><span class="transition-swatch" style="background:conic-gradient(from 35deg,#d4eaff,#243b59,#8ebdf0,#18283b,#d4eaff)"></span><span><b>Spin Blur</b><small>Rotational blur + punch · 0.34s</small></span></button>
-      <button class="transition-option" type="button" data-transition="push"><span class="transition-swatch" style="background:linear-gradient(90deg,#172638 0 42%,#8fc8ff 50%,#314d6b 100%)"></span><span><b>Dynamic Push</b><small>Directional push + blur · 0.30s</small></span></button>
-      <button class="transition-option" type="button" data-transition="diagonal"><span class="transition-swatch" style="background:linear-gradient(135deg,#172638 0 35%,#9bcfff 48%,#314d6b 62%,#172638 100%)"></span><span><b>Diagonal Sweep</b><small>Diagonal motion + zoom · 0.32s</small></span></button>
+      <button class="transition-option" type="button" data-transition="zoom"><span class="transition-swatch" style="background:radial-gradient(circle at 50% 50%,#d9efff 0 8%,#5799d7 24%,#172638 72%)"></span><span><b>Velocity Zoom</b><small>Fast zoom + lens blur · 1.00s</small></span></button>
+      <button class="transition-option" type="button" data-transition="whip"><span class="transition-swatch" style="background:linear-gradient(105deg,#15283d 0 20%,#a9d5ff 42%,#527da8 56%,#15283d 82%)"></span><span><b>Whip Motion</b><small>Directional motion trails · 1.00s</small></span></button>
+      <button class="transition-option" type="button" data-transition="spin"><span class="transition-swatch" style="background:conic-gradient(from 35deg,#d4eaff,#243b59,#8ebdf0,#18283b,#d4eaff)"></span><span><b>Spin Blur</b><small>Rotational blur + punch · 1.00s</small></span></button>
+      <button class="transition-option" type="button" data-transition="push"><span class="transition-swatch" style="background:linear-gradient(90deg,#172638 0 42%,#8fc8ff 50%,#314d6b 100%)"></span><span><b>Dynamic Push</b><small>Directional push + blur · 1.00s</small></span></button>
+      <button class="transition-option" type="button" data-transition="diagonal"><span class="transition-swatch" style="background:linear-gradient(135deg,#172638 0 35%,#9bcfff 48%,#314d6b 62%,#172638 100%)"></span><span><b>Diagonal Sweep</b><small>Diagonal motion + zoom · 1.00s</small></span></button>
      </div>
      <div id="transitionStatus" aria-live="polite">Playhead-কে Footage Cut-এর কাছে রাখুন, তারপর একটি Transition নির্বাচন করুন।</div>
     </div>
@@ -783,7 +783,7 @@ function addFootageTransition(type){
  const previous=footageTransitions.find(t=>Math.abs(t.cut-cut)<.001);
  footageTransitions=footageTransitions.filter(t=>Math.abs(t.cut-cut)>.001);
  footageTransitions.push({cut,type,duration:preset.duration});footageTransitions.sort((a,b)=>a.cut-b.cut);
- $('transitionStatus').textContent=`${preset.name} ${previous?'Replace':'Added'} · Footage Cut ${cut.toFixed(2)}s`;
+ $('transitionStatus').textContent=`${preset.name} ${previous?'Replace':'Added'} · 1.00s · Footage Cut ${cut.toFixed(2)}s`;
  render();paint();saveProject();
 }
 document.querySelectorAll('#transitionPane [data-transition]').forEach(button=>button.addEventListener('click',()=>addFootageTransition(button.dataset.transition)));
@@ -1862,13 +1862,13 @@ function paintTextLayer(){
 const transitionFrameCanvas=document.createElement('canvas');
 let transitionFrameCtx=null;
 const TRANSITION_PRESETS={
- zoom:{name:'Velocity Zoom',duration:.32},
- whip:{name:'Whip Motion',duration:.28},
- spin:{name:'Spin Blur',duration:.34},
- push:{name:'Dynamic Push',duration:.30},
- diagonal:{name:'Diagonal Sweep',duration:.32},
- // Keep older saved projects compatible; legacy looks map to the nearest non-fade motion preset.
- flash:{name:'Velocity Zoom',duration:.32},fade:{name:'Velocity Zoom',duration:.32},bottom:{name:'Dynamic Push',duration:.30},wipe:{name:'Whip Motion',duration:.28}
+ zoom:{name:'Velocity Zoom',duration:1.0},
+ whip:{name:'Whip Motion',duration:1.0},
+ spin:{name:'Spin Blur',duration:1.0},
+ push:{name:'Dynamic Push',duration:1.0},
+ diagonal:{name:'Diagonal Sweep',duration:1.0},
+ // Older saved projects remain compatible; all transitions now use a one-second seamless motion envelope.
+ flash:{name:'Velocity Zoom',duration:1.0},fade:{name:'Velocity Zoom',duration:1.0},bottom:{name:'Dynamic Push',duration:1.0},wipe:{name:'Whip Motion',duration:1.0}
 };
 function activeFootageTransition(){return footageTransitions.find(t=>currentTime>=t.cut-t.duration/2&&currentTime<=t.cut+t.duration/2);}
 function applyFootageTransition(){
@@ -1877,10 +1877,10 @@ function applyFootageTransition(){
  if(!transitionFrameCtx)transitionFrameCtx=transitionFrameCanvas.getContext('2d');
  transitionFrameCtx.clearRect(0,0,stage.width,stage.height);transitionFrameCtx.drawImage(stage,0,0);
  const start=tr.cut-tr.duration/2,p=Math.max(0,Math.min(1,(currentTime-start)/Math.max(.001,tr.duration)));
- const pulse=Math.sin(Math.PI*p);if(pulse<=.001)return;
+ const pulse=Math.pow(Math.sin(Math.PI*p),2);if(pulse<=.0005)return;
  const type=({flash:'zoom',fade:'zoom',bottom:'push',wipe:'whip'})[tr.type]||tr.type;
  const w=stage.width,h=stage.height,cx=w/2,cy=h/2;
- const side=currentTime<tr.cut?-1:1;
+ const side=1; // One consistent motion direction across both sides of the cut.
  // Keep the original frame underneath every effect: no black frames, black fill, or fade-out.
  // The transformed, blurred image is layered over it for a fast Composer-style motion accent.
  const draw=(opts={})=>{
