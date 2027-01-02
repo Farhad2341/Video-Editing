@@ -329,8 +329,8 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
 #transitionStatus{min-height:15px;color:#b9c6d4;font-size:10px;line-height:1.35}
 #textInputPane,#scriptPane{display:flex;flex:1 1 auto;min-height:0;flex-direction:column;gap:7px}
 #scriptPane[hidden],#textInputPane[hidden]{display:none!important}
-.transition-marker{position:absolute;top:20px;height:54px;min-width:10px;transform:translateX(-50%);z-index:6;pointer-events:none;border:1px solid #d6e8ff;border-radius:3px;background:linear-gradient(135deg,#72b8ff88,#b68cff88);box-shadow:0 0 0 1px #121820,0 0 9px #75baff55}
-.transition-marker:after{content:'FX';position:absolute;inset:0;display:grid;place-items:center;color:#fff;font:bold 8px Arial;text-shadow:0 1px 3px #000}
+.transition-marker{position:absolute;top:20px;height:54px;min-width:10px;transform:translateX(-50%);z-index:6;pointer-events:auto;border:1px solid #d6e8ff;border-radius:3px;background:linear-gradient(135deg,#72b8ff88,#b68cff88);box-shadow:0 0 0 1px #121820,0 0 9px #75baff55}
+.transition-marker{cursor:pointer;color:#fff;font:bold 8px Arial;text-shadow:0 1px 3px #000;display:grid;place-items:center;padding:0;min-width:30px;pointer-events:auto}
 #textInputArea,#scriptInputArea{display:block;flex:1 1 auto;width:100%;min-height:130px;resize:vertical;padding:10px;line-height:1.55;white-space:pre-wrap;overflow:auto}
 #scriptSelectionWrap{position:relative;display:flex;flex:1 1 auto;min-height:0}
 #scriptInputArea{height:100%;min-height:130px}
@@ -408,8 +408,8 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
      <div id="scriptStatus" aria-live="polite">স্ক্রিপ্ট থেকে অংশ সিলেক্ট করলে Confirm অপশন দেখাবে।</div>
     </div>
     <div id="transitionPane" hidden aria-label="Transition presets">
-     <button id="autoTransition" type="button" title="Fill all empty adjacent footage cuts; preserve manual transitions">✦ Auto Transition</button>
-     <div class="transition-family"><div class="transition-family-title">Whip Pan<small>1.00s</small></div><div class="transition-grid">
+     <button id="autoTransition" type="button" title="Apply to the nearest footage cut only; preserve existing transitions">✦ Auto Transition</button>
+     <div class="transition-family"><div class="transition-family-title">Whip Pan<small>0.50s</small></div><div class="transition-grid">
       <button class="transition-option directional-option" type="button" data-transition="whip" title="Whip Pan: Right → Left" aria-label="Whip Pan: Right → Left"><span class="transition-arrow" aria-hidden="true">←</span><span>Right → Left</span></button>
       <button class="transition-option directional-option" type="button" data-transition="whip-right" title="Whip Pan: Left → Right" aria-label="Whip Pan: Left → Right"><span class="transition-arrow" aria-hidden="true">→</span><span>Left → Right</span></button>
       <button class="transition-option directional-option" type="button" data-transition="whip-up" title="Whip Pan: Bottom → Top" aria-label="Whip Pan: Bottom → Top"><span class="transition-arrow" aria-hidden="true">↑</span><span>Bottom → Top</span></button>
@@ -422,12 +422,6 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
      <div class="transition-family"><div class="transition-family-title">Spin Zoom<small>0.60s</small></div><div class="transition-grid">
       <button class="transition-option directional-option" type="button" data-transition="spin" title="Spin Zoom: Anticlockwise" aria-label="Spin Zoom: Anticlockwise"><span class="transition-arrow" aria-hidden="true">↺</span><span>Anticlockwise</span></button>
       <button class="transition-option directional-option" type="button" data-transition="spin-cw" title="Spin Zoom: Clockwise" aria-label="Spin Zoom: Clockwise"><span class="transition-arrow" aria-hidden="true">↻</span><span>Clockwise</span></button>
-     </div></div>
-     <div class="transition-family"><div class="transition-family-title">Diagonal Slice<small>0.72s</small></div><div class="transition-grid">
-      <button class="transition-option directional-option" type="button" data-transition="slice" title="Diagonal Slice: Right → Left" aria-label="Diagonal Slice: Right → Left"><span class="transition-arrow" aria-hidden="true">←</span><span>Right → Left</span></button>
-      <button class="transition-option directional-option" type="button" data-transition="slice-right" title="Diagonal Slice: Left → Right" aria-label="Diagonal Slice: Left → Right"><span class="transition-arrow" aria-hidden="true">→</span><span>Left → Right</span></button>
-      <button class="transition-option directional-option" type="button" data-transition="slice-up" title="Diagonal Slice: Bottom → Top" aria-label="Diagonal Slice: Bottom → Top"><span class="transition-arrow" aria-hidden="true">↑</span><span>Bottom → Top</span></button>
-      <button class="transition-option directional-option" type="button" data-transition="slice-down" title="Diagonal Slice: Top → Bottom" aria-label="Diagonal Slice: Top → Bottom"><span class="transition-arrow" aria-hidden="true">↓</span><span>Top → Bottom</span></button>
      </div></div>
      <div id="transitionStatus" aria-live="polite">Playhead-কে Footage Cut-এর কাছে রাখুন, তারপর একটি Transition নির্বাচন করুন।</div>
     </div>
@@ -500,7 +494,7 @@ const audio=$('audio'),audioInput=$('audioInput'),imageInput=$('imageInput');
 let audioFile=null, audioURL='',images=[],cuts=[],manualMarkers=[],footageTransitions=[],duration=30,currentTime=0,isPlaying=false,rafId=0,lastFrame=0;
 let timelineScale=70;
 const MIN_TIMELINE_SCALE=18, MAX_TIMELINE_SCALE=280;
-const PRESETS=["Right Slide","Left Slide","Top Slide","Bottom Slide","Rotation Zoom","Diagonal Glide","Precision Slide"];
+const PRESETS=["Right Slide","Left Slide","Top Slide","Bottom Slide","Rotation Zoom"];
 // YT repeats the first five existing animations; FB keeps all seven.
 const YT_PRESETS=PRESETS.slice(0,5);
 function activeImagePresets(){return canvasFormat==='YT'?YT_PRESETS:PRESETS;}
@@ -1514,8 +1508,6 @@ function paintYTImageFromFB(item,imageIndex,sortedCuts){
   else if(preset===1)dx=-travelX*remain;
   else if(preset===2)dy=-travelY*remain;
   else if(preset===3)dy=travelY*remain;
-  else if(preset===5){dx=-travelX*remain;dy=-travelY*.38*remain;}
-  else if(preset===6){dx=travelX*remain;dy=-travelY*.22*remain;z*=1-.04*remain;}
   const fw2=fw*z,fh2=fh*z,x=(FBW-fw2)/2+dx,y=(FBH-fh2)/2+dy;
   const radius=Math.min(fw2,fh2)*cornerRadius/100;
   fctx.save();
@@ -1626,8 +1618,6 @@ function paintImageBase(updateUI=true){
     else if(preset===1)dx=-travelX*remain;
     else if(preset===2)dy=-travelY*remain;
     else if(preset===3)dy=travelY*remain;
-    else if(preset===5){dx=-travelX*remain;dy=-travelY*.38*remain;}
-    else if(preset===6){dx=travelX*remain;dy=-travelY*.22*remain;z*=1-.04*remain;}
    const w=frame.w*z,h=frame.h*z;
    const x=(stage.width-w)/2+dx,y=(stage.height-h)/2+dy;
    const r=Math.min(w,h)*cornerRadius/100;
@@ -1703,7 +1693,7 @@ function activeMediaCanvasRect(target=activeBlurTarget(),videoEl=null){
   let z=fifth?(elapsed<introDuration?introStart+(introEnd-introStart)*introProgress:introEnd+(maxScale-introEnd)*tailProgress):Math.min(maxScale,startScale+(maxScale-startScale)*progress);
   const entryDuration=Math.min(entrySeconds,layerDuration*.25),t=Math.min(1,elapsed/Math.max(.001,entryDuration)),k=.22,remain=t<=1-k?1-t/(1-k/2):(1-t)*(1-t)/(2*k*(1-k/2));
   const travelX=(FBW+fw*startScale)/2+4,travelY=(FBH+fh*startScale)/2+4;let dx=0,dy=0;
-  if(preset===0)dx=travelX*remain;else if(preset===1)dx=-travelX*remain;else if(preset===2)dy=-travelY*remain;else if(preset===3)dy=travelY*remain;else if(preset===5){dx=-travelX*remain;dy=-travelY*.38*remain;}else if(preset===6){dx=travelX*remain;dy=-travelY*.22*remain;z*=1-.04*remain;}
+  if(preset===0)dx=travelX*remain;else if(preset===1)dx=-travelX*remain;else if(preset===2)dy=-travelY*remain;else if(preset===3)dy=travelY*remain;
   const w=fw*z,h=fh*z,x=(FBW-w)/2+dx,y=(FBH-h)/2+dy;
   return {x:fgX+x*fit,y:y*fit,w:w*fit,h:h*fit};
  }
@@ -1723,7 +1713,7 @@ function activeMediaCanvasRect(target=activeBlurTarget(),videoEl=null){
  const entryDuration=Math.min(entrySeconds,layerDuration*.25),t=Math.min(1,elapsed/Math.max(.001,entryDuration)),k=.22;
  const remain=t<=1-k?1-t/(1-k/2):(1-t)*(1-t)/(2*k*(1-k/2));
  const travelX=(stage.width+frame.w*startScale)/2+4,travelY=(stage.height+frame.h*startScale)/2+4;
- let dx=0,dy=0;if(preset===0)dx=travelX*remain;else if(preset===1)dx=-travelX*remain;else if(preset===2)dy=-travelY*remain;else if(preset===3)dy=travelY*remain;else if(preset===5){dx=-travelX*remain;dy=-travelY*.38*remain;}else if(preset===6){dx=travelX*remain;dy=-travelY*.22*remain;z*=1-.04*remain;}
+ let dx=0,dy=0;if(preset===0)dx=travelX*remain;else if(preset===1)dx=-travelX*remain;else if(preset===2)dy=-travelY*remain;else if(preset===3)dy=travelY*remain;
  const w=frame.w*z,h=frame.h*z;
  return {x:(stage.width-w)/2+dx,y:(stage.height-h)/2+dy,w,h};
 }
@@ -1969,36 +1959,18 @@ vec4 transition(vec2 uv){
    sum+=readColor(0.5+p)*w;weights+=w;
   }
   return straight(sum/weights);
- }else{
-  // Diagonal slice: hard diagonal seams with staggered lateral translations.
-  // Fixed bands avoid random flicker and restore the original framing at the endpoints.
-  vec2 local=0.5+toLocal(q);
-  float band=floor((local.x+local.y*0.82)*3.8);
-  float stagger=0.67+0.33*mod(band*3.0+1.0,5.0)/4.0;
-  float displacement=side*(0.11+0.49*stagger)*pow(t,1.45);
-  float zoom=1.0+0.20*k;
-  vec2 p=0.5+q/zoom+fromLocal(vec2(displacement,-displacement*0.055));
-  float spread=0.027*k*k;
-  for(int i=0;i<5;i++){
-   float a=float(i)/4.0-0.5;
-   sum+=readColor(p+fromLocal(vec2(a*spread,0.0)));weights+=1.0;
-  }
-  return straight(sum/weights);
  }
+ return straight(readColor(uv));
 }`;
 const TRANSITION_PRESETS={
- 'whip':{name:'Whip Pan · Right → Left',duration:1.00,effect:0,variant:0,family:'whip',direction:'left'},
- 'whip-right':{name:'Whip Pan · Left → Right',duration:1.00,effect:0,variant:1,family:'whip',direction:'right'},
- 'whip-up':{name:'Whip Pan · Bottom → Top',duration:1.00,effect:0,variant:2,family:'whip',direction:'up'},
- 'whip-down':{name:'Whip Pan · Top → Bottom',duration:1.00,effect:0,variant:3,family:'whip',direction:'down'},
+ 'whip':{name:'Whip Pan · Right → Left',duration:0.50,effect:0,variant:0,family:'whip',direction:'left'},
+ 'whip-right':{name:'Whip Pan · Left → Right',duration:0.50,effect:0,variant:1,family:'whip',direction:'right'},
+ 'whip-up':{name:'Whip Pan · Bottom → Top',duration:0.50,effect:0,variant:2,family:'whip',direction:'up'},
+ 'whip-down':{name:'Whip Pan · Top → Bottom',duration:0.50,effect:0,variant:3,family:'whip',direction:'down'},
  'zoom':{name:'Zoom Blur · Zoom In',duration:0.46,effect:1,variant:0,family:'zoom',direction:'in'},
  'zoom-out':{name:'Zoom Blur · Zoom Out',duration:0.46,effect:1,variant:1,family:'zoom',direction:'out'},
  'spin':{name:'Spin Zoom · Anticlockwise',duration:0.60,effect:2,variant:0,family:'spin',direction:'ccw'},
  'spin-cw':{name:'Spin Zoom · Clockwise',duration:0.60,effect:2,variant:1,family:'spin',direction:'cw'},
- 'slice':{name:'Diagonal Slice · Right → Left',duration:0.72,effect:3,variant:0,family:'slice',direction:'left'},
- 'slice-right':{name:'Diagonal Slice · Left → Right',duration:0.72,effect:3,variant:1,family:'slice',direction:'right'},
- 'slice-up':{name:'Diagonal Slice · Bottom → Top',duration:0.72,effect:3,variant:2,family:'slice',direction:'up'},
- 'slice-down':{name:'Diagonal Slice · Top → Bottom',duration:0.72,effect:3,variant:3,family:'slice',direction:'down'}
 };
 function retainMotionTransitions(list){
  return (Array.isArray(list)?list:[]).filter(t=>Object.hasOwn(TRANSITION_PRESETS,t.type)&&Number.isFinite(t.cut)&&Number.isFinite(t.duration)&&t.duration>0).map(t=>{
@@ -2024,7 +1996,7 @@ function incomingImageDirection(side,format=canvasFormat){
  if(index<0)return null;
  const p=imageAnimationPreset(index,side.item,format);
  // The entry location is the opposite of the visible travel direction.
- return ['left','right','down','up',null,'right','left'][p]||null;
+ return ['left','right','down','up',null][p]||null;
 }
 function incomingImageRoll(side,format=canvasFormat){
  if(side.kind!=='image')return false;
@@ -2112,19 +2084,12 @@ function chooseAutoTransition(pair,a,b,previous,format=canvasFormat){
  // Incoming image's pre-existing roll returns from a negative canvas rotation:
  // clockwise brings it upright, matching the transition.
  if(incomingImageRoll(pair.right,format))return 'spin-cw';
- if(nativeDirection){
-  // Preserve direction continuity with incoming slide; vary family by scene contrast.
-  const slice=colorDiff>.19&&detail>.09;
-  const family=slice&&prevFamily!=='slice'?'slice':prevFamily==='whip'&&colorDiff>.10?'slice':'whip';
-  return directionalType(family,direction);
- }
- if(colorDiff>.21&&detail>.10&&prevFamily!=='slice')return directionalType('slice',direction);
+ if(nativeDirection)return directionalType('whip',direction);
  if(delta>.09||colorDiff>.23)return directionalType('whip',direction);
  if(a.reliable&&b.reliable&&colorDiff<.14&&prevFamily!=='zoom'){
   return b.spread>a.spread+.025?'zoom-out':'zoom';
  }
  // Stable, deterministic continuity when details do not justify a new direction.
- if(prevFamily==='whip'&&detail>.11)return directionalType('slice',direction);
  return directionalType('whip',direction);
 }
 let autoTransitionBusy=false;
@@ -2132,8 +2097,12 @@ async function addAutoTransitions(){
  if(autoTransitionBusy||exportRunning||restoringProject||importing||historyBusy)return;
  const btn=$('autoTransition'),status=$('transitionStatus');
  const format=canvasFormat;
- const targets=videoBounds().slice(1,-1).filter(cut=>!footageTransitions.some(t=>Math.abs(t.cut-cut)<.001)).map(cut=>({cut,pair:motionPair(cut)})).filter(x=>x.pair&&x.pair.maxDuration>0);
- if(!targets.length){status.textContent='খালি সংলগ্ন Footage Cut নেই। Manual transitions অপরিবর্তিত।';return;}
+ const cut=findNearestFootageCut();
+ if(cut===null){status.textContent='No footage cut available.';return;}
+ if(footageTransitions.some(t=>Math.abs(t.cut-cut)<.001)){status.textContent='Nearest cut already has a transition. Delete it first.';return;}
+ const pair=motionPair(cut);
+ if(!pair||pair.maxDuration<=0){status.textContent='Nearest cut needs adjacent footage.';return;}
+ const targets=[{cut,pair}];
  try{getMotionRenderer();}catch(e){motionReport(e.message);return;}
  autoTransitionBusy=true;btn.disabled=true;btn.setAttribute('aria-busy','true');
  const plans=[];let skipped=0,fallbacks=0;
@@ -2154,7 +2123,7 @@ async function addAutoTransitions(){
    // Keep the family and duration identical in both output formats.
    const formatTypes={};
    const family=transitionFamily(type);
-   if(family==='whip'||family==='slice')for(const f of ['FB','YT']){
+   if(family==='whip')for(const f of ['FB','YT']){
     const other=imageAtSlot(videoBounds().indexOf(cut),f);
     const side=other?{...live.right,item:other,kind:'image'}:live.right;
     const d=incomingImageDirection(side,f);
@@ -2565,7 +2534,7 @@ function render(){
   }
   clip.addEventListener('mouseenter',()=>showFrameCapture(v));clip.addEventListener('mouseleave',()=>scheduleHideFrameCapture(v));$('imageTrack').append(clip);
  });
- footageTransitions.forEach(tr=>{const info=motionTransitionInfo(tr);if(!info)return;const mark=document.createElement('div');mark.className='transition-marker';mark.style.left=(tr.cut*scale)+'px';mark.style.width=Math.max(12,info.length*scale)+'px';mark.title=`${tr.auto?'Auto · ':''}${TRANSITION_PRESETS[effectiveTransitionType(tr)]?.name||'Transition'} · ${tr.cut.toFixed(2)}s`;$('imageTrack').append(mark);});
+ footageTransitions.forEach(tr=>{const info=motionTransitionInfo(tr);if(!info)return;const mark=document.createElement('button');mark.type='button';mark.className='transition-marker';mark.textContent='Delete';mark.setAttribute('aria-label','Delete transition');mark.addEventListener('pointerdown',e=>e.stopPropagation());mark.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(exportRunning||autoTransitionBusy)return;footageTransitions=footageTransitions.filter(t=>t!==tr);render();paint();saveProject();});mark.style.left=(tr.cut*scale)+'px';mark.style.width=Math.max(30,info.length*scale)+'px';mark.title=`${tr.auto?'Auto · ':''}${TRANSITION_PRESETS[effectiveTransitionType(tr)]?.name||'Transition'} · ${tr.cut.toFixed(2)}s`;$('imageTrack').append(mark);});
  if(audioURL){const clip=document.createElement('div');clip.className='clip audio-clip';clip.style.left='0px';clip.style.width=(duration*scale)+'px';clip.textContent='Audio: '+$('audioName').textContent;$('audioTrack').append(clip);drawAudioWave(clip)}
  [...new Set([...cuts,...manualMarkers])].forEach(t=>{for(const track of [$('textTrack'),$('imageTrack'),$('audioTrack')]){const m=document.createElement('div');m.className='marker';m.style.left=(t*scale)+'px';track.append(m)}});
  setPlayhead(currentTime);
