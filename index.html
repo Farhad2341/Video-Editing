@@ -408,7 +408,7 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
  </div>
  <div class="h-resizer" id="rowResizer" title="উপর-নিচে টেনে প্রিভিউ ও টাইমলাইন বড়-ছোট করুন"></div>
  <section class="timeline">
-  <div class="timeline-head"><button id="playToggle">▶ Play</button><button id="backgroundAudioToggle" class="secondary" type="button">▶ Background Audio</button><span id="backgroundAudioStatus" class="hint">Audio queue ready</span><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">Up cut point</button><button id="addTextBoxes" class="secondary" type="button">Add text box</button><button id="addCutPoint" class="secondary" type="button" title="Shortcut: M">Add cut point</button><button id="resetProject" class="secondary" style="margin-left:auto;color:#ffb6b6">↻ Reset</button></div>
+  <div class="timeline-head"><button id="playToggle">▶ Play</button><button id="backgroundAudioToggle" class="secondary" type="button">▶ Background Audio</button><span id="backgroundAudioStatus" class="hint">Audio queue ready</span><span class="time-display" id="playClock">00:00:00.000</span><button id="importCuts" class="secondary">Up cut point</button><button id="addTextBoxes" class="secondary" type="button">Add text box</button><button id="addCutPoint" class="secondary" type="button" title="Shortcut: M">Add cut point</button><button id="exportProject" class="secondary" type="button" style="margin-left:auto">⇩ Export</button><button id="resetProject" class="secondary" style="color:#ffb6b6">↻ Reset</button></div>
   <div class="track-area" id="trackArea" tabindex="0" aria-label="Timeline workspace">
    <div class="ruler" id="ruler"></div>
    <div class="tracks" id="tracks">
@@ -427,6 +427,13 @@ body.source-selecting #sourcePreview #captureYouTubeFrame{display:block!importan
   <textarea id="cutText" style="width:100%;height:120px;background:#0c130e;color:white;border:1px solid #52765d;border-radius:7px;padding:9px" placeholder="1.80&#10;4.35&#10;00;00;08;10"></textarea>
   <p style="display:flex;align-items:center;gap:8px"><label>FPS <select id="cutFps"><option>30</option><option>24</option><option>25</option><option>60</option></select></label><input id="cutFile" type="file" accept=".csv,.txt,.srt,.edl"></p>
   <div style="display:flex;justify-content:flex-end;gap:8px"><button class="secondary" id="cancelCuts">বাতিল</button><button id="loadCuts">পয়েন্ট যোগ করুন</button></div>
+ </dialog>
+ <dialog id="exportDialog" style="width:min(460px,92vw);background:#202328;color:#d9dde3;border:1px solid #3b424c;border-radius:8px;padding:18px">
+  <h3 style="margin:0 0 10px">Exporting video</h3>
+  <p id="exportStatus" style="color:#aeb7c3;font-size:12px;line-height:1.5">Preparing export...</p>
+  <progress id="exportProgress" max="100" value="0" style="width:100%;height:12px;accent-color:#79b99a"></progress>
+  <p id="exportFrameStatus" style="font:11px monospace;color:#aeb7c3">0 / 0 frames</p>
+  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button id="cancelExport" class="secondary" type="button">Cancel</button></div>
  </dialog>
  <audio id="audio" controls></audio>
 </div>
@@ -2238,6 +2245,113 @@ function confirmProjectReset(){
  const d=document.createElement('dialog');d.id='resetConfirmDialog';d.innerHTML='<p>Reset all files and layers?</p><div><button type="button" data-answer="yes">Yes</button><button type="button" data-answer="no">No</button></div>';document.body.append(d);preview.classList.add('reset-dim');
  return new Promise(resolve=>{let done=false;const finish=value=>{if(done)return;done=true;preview.classList.remove('reset-dim');d.close();d.remove();resolve(value);};d.querySelector('[data-answer=yes]').onclick=()=>finish(true);d.querySelector('[data-answer=no]').onclick=()=>finish(false);d.addEventListener('cancel',e=>{e.preventDefault();finish(false);});d.showModal();d.querySelector('[data-answer=no]').focus();});
 }
+
+// Export both canvas formats frame-by-frame at a deterministic 30 fps.
+// The user chooses one destination folder; FB and YT files are written there.
+let exportCancelled=false, exportRunning=false;
+const EXPORT_FPS=30;
+function waitMs(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
+function waitForVideoSeek(video,timeoutMs=30000){
+ if(!video.seeking)return Promise.resolve();
+ return new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>{cleanup();reject(new Error('ভিডিও ফ্রেম লোড হতে বেশি সময় লাগছে।'))},timeoutMs);
+  const cleanup=()=>{clearTimeout(timer);video.removeEventListener('seeked',done);video.removeEventListener('error',failed)};
+  const done=()=>{cleanup();resolve()};
+  const failed=()=>{cleanup();reject(new Error('ভিডিও ফুটেজ পড়া যায়নি।'))};
+  video.addEventListener('seeked',done,{once:true});video.addEventListener('error',failed,{once:true});
+ });
+}
+function recorderMimeType(){
+ const candidates=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+ return candidates.find(type=>MediaRecorder.isTypeSupported(type))||'';
+}
+async function exportOneFormat(format,dir,baseName,totalFrames){
+ setCanvasFormat(format,false);
+ const chunks=[],stream=stage.captureStream(0),videoTrack=stream.getVideoTracks()[0];
+ if(!videoTrack||typeof videoTrack.requestFrame!=='function')throw new Error('এই ব্রাউজারে নির্ভুল frame-by-frame export সমর্থিত নয়। Chrome বা Edge ব্যবহার করুন।');
+ let audioStream=null;
+ if(audioURL&&audio.captureStream){
+  audioStream=audio.captureStream();
+  audioStream.getAudioTracks().forEach(track=>stream.addTrack(track));
+ }
+ const mimeType=recorderMimeType();
+ if(!mimeType)throw new Error('এই ব্রাউজারে WebM video export সমর্থিত নয়।');
+ const recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:12000000,audioBitsPerSecond:192000});
+ const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=()=>reject(new Error('ভিডিও encode করা যায়নি।'));});
+ recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+ const frameDuration=1000/EXPORT_FPS;
+ if(audioURL){try{audio.pause();audio.currentTime=0;await audio.play()}catch(_){}}
+ recorder.start(250);
+ const startClock=performance.now();
+ try{
+  for(let frame=0;frame<totalFrames;frame++){
+   if(exportCancelled)throw new Error('Export বাতিল করা হয়েছে।');
+   const t=frame/EXPORT_FPS;
+   currentTime=t;
+   // Seek the active local video to the exact frame timestamp and wait; never skip a late frame.
+   const active=videoClips.find(v=>t>=v.slot&&t<videoTimelineEnd(v));
+   if(active&&active.provider==='local'){
+    const el=getLocal(active);
+    const sourceT=Math.max(0,Math.min(videoSourceDuration(active)-.001,(t-active.slot)*videoPlaybackRate(active)));
+    if(el.readyState<2)await new Promise((resolve,reject)=>{
+     const timer=setTimeout(()=>reject(new Error('ভিডিও ফুটেজ লোড হচ্ছে না।')),30000);
+     const ready=()=>{clearTimeout(timer);resolve()};el.addEventListener('loadeddata',ready,{once:true});el.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('ভিডিও ফুটেজ লোড করা যায়নি।'))},{once:true});
+    });
+    if(Math.abs(el.currentTime-sourceT)>0.0005){el.currentTime=sourceT;await waitForVideoSeek(el);}
+   }
+   // updateVideo paints the active video layer; paint() then composites blur and every text layer.
+   updateVideo();paint();
+   videoTrack.requestFrame();
+   $('exportProgress').value=Math.round(((frame+1)/totalFrames)*100);
+   $('exportFrameStatus').textContent=`${frame+1} / ${totalFrames} frames (${format})`;
+   $('exportStatus').textContent=`${format==='FB'?'Facebook Edit Mode':'YouTube'} render চলছে — প্রতিটি frame সম্পূর্ণ encode না হওয়া পর্যন্ত অপেক্ষা করা হচ্ছে।`;
+   // Preserve a 30 fps output cadence. If rendering takes longer, wait for it and continue without dropping frames.
+   const targetElapsed=(frame+1)*frameDuration;
+   const elapsed=performance.now()-startClock;
+   if(elapsed<targetElapsed)await waitMs(targetElapsed-elapsed);
+   else await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  await new Promise(resolve=>setTimeout(resolve,Math.max(100,frameDuration*2)));
+  recorder.stop();await stopped;
+  const blob=new Blob(chunks,{type:mimeType});
+  if(!blob.size)throw new Error('Export file খালি তৈরি হয়েছে।');
+  const handle=await dir.getFileHandle(`${baseName}-${format}.webm`,{create:true});
+  const writable=await handle.createWritable();await writable.write(blob);await writable.close();
+ }catch(error){if(recorder.state!=='inactive'){recorder.stop();try{await stopped}catch(_){}}throw error}
+ finally{audio.pause();stream.getTracks().forEach(track=>track.stop());if(audioStream)audioStream.getTracks().forEach(track=>track.stop());}
+}
+$('exportProject').addEventListener('click',async()=>{
+ if(exportRunning||restoringProject||importing)return;
+ if(!window.showDirectoryPicker){alert('Auto-save export-এর জন্য Chrome বা Edge-এর latest version ব্যবহার করুন।');return;}
+ if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){alert('এই ব্রাউজারে video export সমর্থিত নয়।');return;}
+ let dir;
+ try{dir=await window.showDirectoryPicker({id:'timeline-video-export',mode:'readwrite'});}catch(error){if(error.name!=='AbortError')alert('Export folder নির্বাচন করা যায়নি: '+error.message);return;}
+ const baseName=(prompt('Export file-এর নাম দিন (FB ও YT দুটো ফাইল হবে):','Timeline-Export')||'Timeline-Export').trim().replace(/[\\/:*?"<>|]/g,'-');
+ if(!baseName)return;
+ const originalFormat=canvasFormat,originalTime=currentTime,wasPlaying=isPlaying;
+ exportCancelled=false;exportRunning=true;stopPlayback();endCrop();
+ $('exportProject').disabled=true;$('resetProject').disabled=true;$('cancelExport').disabled=false;
+ $('exportProgress').value=0;$('exportFrameStatus').textContent='0 / 0 frames';$('exportStatus').textContent='Export প্রস্তুত করা হচ্ছে...';$('exportDialog').showModal();
+ const totalFrames=Math.max(1,Math.ceil(Math.max(0,duration)*EXPORT_FPS));
+ try{
+  await exportOneFormat('FB',dir,baseName,totalFrames);
+  if(exportCancelled)throw new Error('Export বাতিল করা হয়েছে।');
+  $('exportProgress').value=0;
+  await exportOneFormat('YT',dir,baseName,totalFrames);
+  $('exportStatus').textContent='দুটি Export সফলভাবে একই folder-এ সেভ হয়েছে।';$('exportFrameStatus').textContent=`${totalFrames} frames × 2 formats complete`;
+  $('cancelExport').textContent='Close';$('cancelExport').disabled=false;
+ }catch(error){$('exportStatus').textContent=error.message||'Export ব্যর্থ হয়েছে।';$('cancelExport').textContent='Close';$('cancelExport').disabled=false;}
+ finally{
+  exportRunning=false;$('exportProject').disabled=false;$('resetProject').disabled=false;
+  currentTime=originalTime;setCanvasFormat(originalFormat,false);paint();render();
+  if(wasPlaying)togglePlayback();
+ }
+});
+$('cancelExport').addEventListener('click',()=>{
+ if(exportRunning){exportCancelled=true;$('cancelExport').disabled=true;$('exportStatus').textContent='চলমান frame শেষ করে export বন্ধ করা হচ্ছে...';}
+ else $('exportDialog').close();
+});
+
 $('resetProject').onclick=async()=>{
  if(restoringProject||importing)return;
  if(!await confirmProjectReset())return;
